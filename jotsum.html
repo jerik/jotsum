@@ -8,13 +8,19 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2260%22%20height%3D%2260%22%20rx%3D%2213%22%20fill%3D%22%2324743c%22%20stroke%3D%22%2399c5a5%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M17%2018h30M17%2029h22M17%2040h30M35%2049h12%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" />
     <!-- Absolute URL: some web-app installers resolve relative icon URLs against the origin, losing /jotsum/. -->
     <link rel="apple-touch-icon" href="https://jerik.github.io/jotsum/apple-touch-icon.png" />
-    <title>jotsum · V3</title>
+    <title>jotsum · R4</title>
     <style>
       /* Shared page palette; only these blocks define colours. */
       :root {
         color-scheme: light dark;
         --header-h: 40px;
-        --total-h: 44px;
+        --header-bar-h: var(--header-h); /* .wrap is fixed at 40px below */
+        --total-h: 36px;
+        --total-gap: 4px;
+        --top-total-inset: 5px;
+        --top-total-space: calc(var(--total-h) + 2 * var(--top-total-inset) + 1px);
+        --sheet-start-gap: 20px;
+        --line-padding: 7px;
         --side-w: 260px;
         --sheet-w: 760px;
         --sheet-left-gutter: max(16px, env(safe-area-inset-left));
@@ -92,7 +98,7 @@
         padding-top: env(safe-area-inset-top);
       }
       .wrap {
-        min-height: 44px;
+        min-height: var(--header-bar-h);
         display: flex; align-items: center; gap: 12px;
       }
       .brand { font: 600 18px/1.2 inherit; margin: 0; }
@@ -137,7 +143,7 @@
 	    column-gap: 12px;
 	  
 	    min-width: 0;
-	    margin: 20px 0 0;
+	    margin: var(--sheet-start-gap) 0 0;
 	  }
 	  jo-lastline { margin-top: 0; }
 	  
@@ -157,8 +163,9 @@
       /* Typo & Zeilen */
       jo-line, jo-sum, jo-total {
         font-size: 18px;
+        line-height: 21px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-        padding: 7px;
+        padding: var(--line-padding);
       }
 
       jo-line {
@@ -168,14 +175,12 @@
         border-bottom: 1px solid var(--surface); /* weiße Trennlinie zwischen Zeilen */
         text-align: left;
       }
-      jo-sum {
+      jo-sum, jo-total {
         background: var(--surface);
         border-bottom: 1px solid var(--surface); /* gleiche Trennlinie rechts */
         text-align: right;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
-      }
-      jo-sum, jo-total {
         min-width: 0;
         overflow-x: auto;
         display: flex;
@@ -186,12 +191,8 @@
         border-top: 1px solid var(--border); /* dein Abschlussstrich */
       }
       jo-total {
-        background: var(--surface);
-        text-align: right;
+        align-items: center;
         font-weight: bold;
-        border-top: 1px solid var(--border); /* passend zum Spacer */
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
       }
 
 	  /* Aktive Zeile: sehr dezentes Highlight + schmale Akzentleiste links */
@@ -210,6 +211,7 @@
 
 	  jo-line.is-heading {
 	    font-size: 1.2em;
+	    line-height: normal;
 	    font-weight: bold;
 	  }
 
@@ -218,13 +220,14 @@
 	  jo-sum.is-muted {
 	    color: var(--muted); /* gedimmt, passend zum Footer */
 	  }
-	  jo-line.is-definition {
+	  jo-line.is-definition,
+	  jo-sum.is-definition:not(.is-error) {
 	    font-style: italic;
-	    color: var(--muted);
+	    color: var(--info);
 	  }
 	  jo-line.is-separator,
 	  jo-line.is-separator + jo-sum {
-	    border-top: 1px solid var(--border); /* feine Trennlinie, wie bei jo-spacer/jo-total */
+	    border-top: 1px solid var(--border); /* feine Trennlinie */
 	  }
 	  jo-line.is-separator + jo-sum {
 	    font-weight: bold;
@@ -243,7 +246,6 @@
 	  jo-sum.is-placeholder,
 	  jo-total.is-placeholder {
 	    color: var(--muted);
-	    font-weight: normal;
 	  }
 
 	  /* Fehlerhafte Zeilen: roter Akzentstreifen links, analog zur aktiven Zeile.
@@ -276,21 +278,23 @@
 
       /* Layout: Seitenleiste + Blatt */
       .layout { display: block; }
-      .wrap, .content, .top-total-inner, .pill-dock {
+      .wrap, .content, .pill-dock {
         width: min(var(--sheet-w), calc(100% - var(--sheet-left-gutter) - var(--sheet-right-gutter)));
         margin-inline: auto;
       }
+      .content, .top-total {
+        column-gap: 12px;
+      }
       .content {
         display: grid;
-        /* Intrinsic results, capped at 45%; both child grids use these tracks. */
-        grid-template-columns: minmax(0, 1fr) fit-content(45%);
-        column-gap: 12px;
+        /* Share the result track and reserve a separate track for the arrow. */
+        grid-template-columns: minmax(0, 1fr) fit-content(45%) 24px;
         min-width: 0;
         padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px);
       }
       .content > footer { grid-column: 1 / -1; }
       @media (max-width: 600px) {
-        .content { column-gap: 8px; }
+        .content, .top-total { column-gap: 8px; }
       }
 
       .sidebar {
@@ -454,7 +458,7 @@
       .current-sheet-name { flex: 1; }
       #messages { z-index: 40; }
       .sidebar footer { margin: 16px auto; }
-      jo-sum { min-width: 10ch; }
+      jo-sum, jo-total { min-width: 10ch; }
       .breadcrumb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .breadcrumb-brand { color: var(--muted); font-weight: normal; }
       #drawer-toggle { position: relative; margin-right: 6px; }
@@ -484,41 +488,56 @@
       .site-header { padding-left: var(--sheet-offset); }
       .layout { margin-left: var(--sheet-offset); }
 
-      .total-row {
-        position: relative;
+      .total-row, .top-total-inner {
         grid-column: 1 / -1;
         display: grid;
         grid-template-columns: subgrid;
-        align-items: stretch;
+      }
+      .total-row, .top-total-inner { min-height: var(--total-h); }
+      .total-row {
+        margin-top: var(--total-gap);
         border-top: 1px solid var(--border);
-        min-height: 36px;
       }
-      .total-label { align-self: center; }
-      #total {
-        align-items: center;
-        background: transparent;
-        border: 0;
+      .total-label {
+        grid-column: 1;
+        align-self: center;
+        padding-left: var(--line-padding);
       }
-      /* Reserve space for the arrow while keeping all displayed values aligned. */
-      jo-sum, #total { padding-right: 26px; }
-      #total-position { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 24px; min-width: 24px; padding: 0; color: var(--muted); }
+      #total-position {
+        grid-column: 3;
+        align-self: center;
+        width: 100%; min-width: 0; padding: 0;
+        color: var(--muted);
+      }
       #total-position svg { width: 14px; height: 14px; transition: transform .2s ease; }
       body.total-top #total-position svg { transform: rotate(180deg); }
-      .top-total, .pill-position {
+      .top-total {
+        display: none;
+        position: fixed;
+        /* Start under the header's border so fractional zoom cannot open a gap. */
+        top: calc(var(--header-bar-h) + env(safe-area-inset-top));
+        left: var(--sheet-offset); right: 0;
+        width: min(var(--sheet-w), calc(100% - var(--sheet-offset) - var(--sheet-left-gutter) - var(--sheet-right-gutter)));
+        margin-inline: auto;
+        grid-template-columns: minmax(0, 1fr) var(--total-result-width, 0px) 24px;
+        padding-block: calc(var(--top-total-inset) + 1px) var(--top-total-inset);
+        z-index: 10;
+        background: var(--background);
+        border-bottom: 1px solid var(--border);
+      }
+      .top-total-inner > * { grid-row: 1; }
+      #top-total-sizer {
+        display: none;
+        visibility: hidden;
+        height: 0;
+        padding-block: 0;
+        border: 0;
+      }
+      body.total-top #top-total-sizer { display: flex; }
+      .pill-position {
         position: fixed;
         left: var(--sheet-offset); right: 0;
         z-index: 10;
-      }
-      .top-total {
-        display: none;
-        top: calc(var(--header-h) + env(safe-area-inset-top));
-        background: var(--surface);
-        border-bottom: 1px solid var(--border);
-      }
-      .top-total-inner {
-        position: relative;
-        display: flex; align-items: center; justify-content: space-between;
-        height: var(--total-h);
       }
       .total-copy {
         color: var(--text);
@@ -529,9 +548,13 @@
       }
       .total-copy .is-placeholder { color: var(--muted); }
       #top-total-copy {
+        grid-column: 2;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
         border: 0; background: transparent;
-        min-width: 0; margin-left: auto; padding: 0;
+        min-width: 0; padding: 0;
       }
+      #top-total-copy > jo-total { grid-column: 1; }
       .pill-position { bottom: var(--pill-bottom); pointer-events: none; }
       .pill-dock { display: flex; justify-content: flex-end; }
       #total-pill {
@@ -554,12 +577,17 @@
       @media (prefers-reduced-motion: reduce) {
         #total-pill { transition: none; }
       }
-      .sidebar-heading { height: var(--total-h); box-sizing: border-box; }
+      .sidebar-heading { height: 44px; box-sizing: border-box; }
       .sidebar-heading .sidebar-title { padding: 0 0 0 16px; margin-right: auto; }
       .sidebar-heading .icon-btn { width: 36px; height: 36px; }
-      body.total-top .content { padding-top: calc(var(--total-h) + 8px); padding-bottom: 20px; }
-      html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-h) + var(--total-h) + env(safe-area-inset-top) + 8px); }
-      body.total-top .top-total { display: block; }
+      body.total-top .content {
+        padding-top: var(--top-total-space);
+        /* Preserve the page height when the inline row is removed. */
+        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--sheet-start-gap) + var(--total-h) + 1px - var(--top-total-space));
+      }
+      body.total-top jo-sheet { margin-top: var(--total-gap); }
+      html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-bar-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }
+      body.total-top .top-total { display: grid; }
       body.total-top .total-row, body.total-top .pill-position { display: none; }
       body.total-top #messages { bottom: calc(var(--pill-bottom) + var(--message-lift, 0px)); }
     </style>
@@ -583,7 +611,7 @@
             <li><button type="button" id="keyboard-shortcuts">Keyboard shortcuts <kbd>F2 / Ctrl+/</kbd></button></li>
             <li><a href="https://jerik.github.io/jotsum/index.html" download="jotsum.html">Download for offline use</a></li>
             <li><a href="https://github.com/jerik/jotsum" target="_blank" rel="noopener">About / GitHub</a></li>
-            <li class="menu-meta"><span id="version"></span><span>V3 · Zeile + Schwebefeld</span></li>
+            <li class="menu-meta"><span id="version"></span><span>R4 · Zeile, leicht</span></li>
           </ul>
           <input type="file" id="import-file" accept=".txt,text/plain" hidden>
         </nav>
@@ -602,6 +630,13 @@
 
       <div id="messages" aria-live="polite" aria-relevant="additions text"></div>
       <main id="content" class="content">
+        <div class="top-total">
+          <div id="top-total-inner" class="top-total-inner">
+            <span class="total-label">Total</span>
+            <button type="button" id="top-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"></button>
+          </div>
+        </div>
+        <jo-total id="top-total-sizer" aria-hidden="true"></jo-total>
         <!-- Sheet -->
         <jo-sheet id="sheet">
         </jo-sheet>
@@ -609,12 +644,6 @@
           <span class="total-label">Total</span>
           <jo-total id="total"></jo-total>
           <button type="button" id="total-position" class="header-button" aria-label="Move total to top" title="Move total to top"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-        </div>
-        <div class="top-total">
-          <div id="top-total-inner" class="top-total-inner">
-            <span class="total-label">Total</span>
-            <button type="button" id="top-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"></button>
-          </div>
         </div>
         <div class="pill-position">
           <div class="pill-dock">

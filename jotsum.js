@@ -846,7 +846,12 @@ class JoSheet extends HTMLElement {
                     sumElement.classList.remove('is-placeholder');
                 }
 
-                if (type === 'definition' || type === 'separator') {
+                if (type === 'definition') {
+                    sumElement.classList.add('is-definition');
+                } else {
+                    sumElement.classList.remove('is-definition');
+                }
+                if (type === 'separator') {
                     sumElement.classList.add('is-muted');
                 } else {
                     sumElement.classList.remove('is-muted');
@@ -867,6 +872,8 @@ class JoSheet extends HTMLElement {
             total_element.textContent = this.round(total);
             total_element.classList.remove('is-placeholder');
         }
+        const top_sizer = ui_element('top-total-sizer');
+        if (top_sizer) top_sizer.textContent = hint_only ? '—' : total_element.textContent;
         const pill_value = ui_element('total-pill-value');
         if (pill_value) {
             pill_value.textContent = hint_only ? '—' : total_element.textContent;
@@ -1546,6 +1553,17 @@ function reset_sheet() {
 const SIDEBAR_STORAGE_KEY = storage_namespace + 'sidebar-pinned';
 let sidebar_pinned = false;
 const TOTAL_POSITION_STORAGE_KEY = storage_namespace + 'total-position';
+// The fixed top row sits outside the sheet grid, so it mirrors the result
+// track width measured on a hidden sizer. The sizer is display:none while the
+// total is at the bottom; a width of 0 would make the value jump for a frame.
+function sync_top_total_width() {
+    const top_sizer = ui_element('top-total-sizer');
+    const content = ui_element('content');
+    if (!top_sizer || !content) return;
+    const width = top_sizer.getBoundingClientRect().width;
+    if (width > 0) content.style.setProperty('--total-result-width', `${width}px`);
+}
+
 function set_total_position(top) {
     const button = ui_element('total-position');
     const had_focus = document.activeElement === button;
@@ -1561,12 +1579,14 @@ function set_total_position(top) {
     if (button) {
         const container = ui_element(top ? 'top-total-inner' : 'total-row');
         if (container && button.parentElement !== container) {
-            container.appendChild(button);
-            if (had_focus) button.focus();
+            if (top) container.prepend(button);
+            else container.appendChild(button);
+            if (had_focus) button.focus({ preventScroll: true });
         }
         button.setAttribute('aria-label', top ? 'Move total to bottom' : 'Move total to top');
         button.title = button.getAttribute('aria-label');
     }
+    if (top) sync_top_total_width();
 }
 function toggle_total_position() {
     const top = !document.body.classList.contains('total-top');
@@ -1854,6 +1874,12 @@ function init_total_display() {
 
     pill.addEventListener('click', copy_total);
     top_copy.addEventListener('click', copy_total);
+    // The fixed row sits outside the sheet grid. Mirror its result track width.
+    const top_sizer = ui_element('top-total-sizer');
+    const content = ui_element('content');
+    if (top_sizer) {
+        new window.ResizeObserver(sync_top_total_width).observe(top_sizer, { box: 'border-box' });
+    }
     new window.IntersectionObserver(([entry]) => {
         pill.classList.toggle('is-visible', !entry.isIntersecting);
     }).observe(row);
@@ -1875,7 +1901,7 @@ function init_total_display() {
     };
     const resize = new window.ResizeObserver(position_messages);
     resize.observe(messages);
-    resize.observe(ui_element('content'));
+    resize.observe(content);
     window.addEventListener('resize', position_messages);
     window.addEventListener('scroll', position_messages, { passive: true });
 }

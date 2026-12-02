@@ -26,7 +26,7 @@ The page follows your system’s light/dark setting. It includes an app icon for
 | | |
 | --- | --- |
 | Line result | Each line is evaluated on its own; the result appears on the right, rounded to two decimals by default |
-| Total | All contributing line results are summed in a fixed bar; move it to the top with its arrow |
+| Total | All contributing line results are summed in a row below the sheet with a bold value. Its arrow moves the row below the header. |
 | Escaping | `'2024` keeps a number out of the calculation |
 | Headings | `# Rechnung 2024` labels a section without counting its numbers |
 | Variables | `:rate = 85`, used later as `12 * :rate` |
@@ -186,7 +186,7 @@ Click **Share** in the header to copy a self-contained link. The sheet lives in 
 
 The compact header has icons for **Saved sheets**, **New sheet**, **Share**, and **⋯**, alongside the open sheet’s name. The menu offers text file import and export, decimals, quick help, keyboard shortcuts, offline download, **About / GitHub**, and the version. Changing decimals closes the menu.
 
-The total defaults to a fixed bottom bar. Its arrow moves it directly below the header and back; this browser remembers the choice. Messages appear above the bottom bar, or near the bottom edge when the total is at the top.
+The total appears below the last line, with a thin separator and a bold value in the result column. A floating pill shows the total when the row scrolls out of view. The arrow moves the row directly below the header and back. The browser remembers the choice.
 
 ## Messages
 

@@ -41,6 +41,10 @@ for (const [index, [, palette]] of palettes.entries()) {
     for (const name of ['text', 'accent', 'info', 'warning', 'danger']) {
         assert.ok(contrast(colour(name), colour('surface')) >= 4.5, `Message ${name} contrast in palette ${index}`);
     }
+    for (const name of ['line', 'active']) {
+        const ratio = contrast(colour('info'), colour(name));
+        assert.ok(ratio >= 4.5, `Palette ${index}: definition/${name} contrast ${ratio} < 4.5`);
+    }
     for (const name of ['active', 'line', 'surface', 'background', 'text']) {
         const ratio = contrast(colour('selection'), colour(name));
         const minimum = name === 'text' ? 4.5 : 1.5;
