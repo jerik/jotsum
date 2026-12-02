@@ -13,7 +13,6 @@ function storage(area) {
     };
 }
 window.addEventListener = () => {};
-window.confirm = () => true;
 
 // Same minimal DOM as shortsave.test.js: only what the sheet and page load use.
 function element(node, tagName) {
@@ -48,8 +47,9 @@ function load(tab = storage('session'), path = '/jotsum.html') {
     sheet.removeChild = node => sheet.children.splice(sheet.children.indexOf(node), 1);
     Object.defineProperty(sheet, 'firstChild', { get: () => sheet.children[0] });
     const total = element(new HTMLElement(), 'SPAN');
+    const deleteDialog = mockDeleteSheetDialog();
     global.document = {
-        getElementById: id => id === 'sheet' ? sheet : total,
+        getElementById: id => id === 'sheet' ? sheet : deleteDialog[id] || total,
         createElement: tag => element(tag === 'jo-line' ? new api.JoLine() : new HTMLElement(), tag.toUpperCase()),
         addEventListener: () => {}
     };
@@ -130,6 +130,7 @@ test('legacy data cannot restore a deleted sheet or copy again', (data) => {
     const page = load(tab);
     const id = page.active();
     page.api.delete_shortsave(id);
+    document.getElementById('delete-sheet-dialog').close('delete');
     assert.deepStrictEqual(page.lines(), []);
     // A stale copy of the old release writes its legacy keys again.
     data['jotsum.sheet'] = JSON.stringify(['Legacy 10']);

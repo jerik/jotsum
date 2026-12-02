@@ -12,7 +12,6 @@ function storage(area) {
     };
 }
 window.addEventListener = () => {};
-window.confirm = () => true;
 
 // Same minimal DOM as shortsave.test.js: only what the sheet and page load use.
 function element(node, tagName) {
@@ -47,8 +46,9 @@ function load(tab) {
     sheet.removeChild = node => sheet.children.splice(sheet.children.indexOf(node), 1);
     Object.defineProperty(sheet, 'firstChild', { get: () => sheet.children[0] });
     const total = element(new HTMLElement(), 'SPAN');
+    const deleteDialog = mockDeleteSheetDialog();
     global.document = {
-        getElementById: id => id === 'sheet' ? sheet : total,
+        getElementById: id => id === 'sheet' ? sheet : deleteDialog[id] || total,
         createElement: tag => element(tag === 'jo-line' ? new api.JoLine() : new HTMLElement(), tag.toUpperCase()),
         addEventListener: () => {}
     };
@@ -140,6 +140,7 @@ test('a selection deleted elsewhere starts a new empty sheet after reload', () =
     const tab = storage('session');
     const { page, a, b } = two_sheets(tab);
     page.api.delete_shortsave(b);
+    document.getElementById('delete-sheet-dialog').close('delete');
     const reloaded = load(tab);
     assert.deepStrictEqual(reloaded.texts(), ['']);
     assert.strictEqual(reloaded.active(), null);

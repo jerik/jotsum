@@ -757,11 +757,21 @@ function init_sheet_files() {
     });
 }
 
-function delete_shortsave(id) {
-    const store = load_store();
-    if (!store.some(entry => entry.id === id) || !window.confirm('Delete this sheet?')) return;
-    if (active_shortsave_id === id) new_sheet();
-    save_store([], id);
+function delete_shortsave(id, on_close) {
+    const entry = load_store().find(entry => entry.id === id);
+    const dialog = ui_element('delete-sheet-dialog');
+    if (!entry || !dialog || dialog.onclose) return;
+    ui_element('delete-sheet-description').textContent = `Delete “${sheet_name(entry.lines)}”?`;
+    dialog.returnValue = '';
+    dialog.onclose = () => {
+        dialog.onclose = null;
+        if (dialog.returnValue === 'delete' && load_store().some(entry => entry.id === id)) {
+            if (active_shortsave_id === id) new_sheet();
+            save_store([], id);
+        }
+        if (on_close) on_close();
+    };
+    dialog.showModal();
 }
 
 function clear_text_url() {
@@ -846,7 +856,12 @@ class JoSheet extends HTMLElement {
                     sumElement.classList.remove('is-placeholder');
                 }
 
-                if (type === 'definition' || type === 'separator') {
+                if (type === 'definition') {
+                    sumElement.classList.add('is-definition');
+                } else {
+                    sumElement.classList.remove('is-definition');
+                }
+                if (type === 'separator') {
                     sumElement.classList.add('is-muted');
                 } else {
                     sumElement.classList.remove('is-muted');
@@ -859,11 +874,20 @@ class JoSheet extends HTMLElement {
         const hint_only = lines.length === 1 && lines[0].classList.contains('is-placeholder');
         const total_element = document.getElementById('total');
         if (hint_only) {
-            total_element.textContent = lines[0].getAttribute('data-placeholder-sum');
+            const hint = lines[0].getAttribute('data-placeholder-sum');
+            total_element.setAttribute('data-placeholder-sum', hint);
+            total_element.textContent = total_element.parentElement?.id === 'top-total-copy' ? '—' : hint;
             total_element.classList.add('is-placeholder');
         } else {
             total_element.textContent = this.round(total);
             total_element.classList.remove('is-placeholder');
+        }
+        const top_sizer = ui_element('top-total-sizer');
+        if (top_sizer) top_sizer.textContent = hint_only ? '—' : total_element.textContent;
+        const pill_value = ui_element('total-pill-value');
+        if (pill_value) {
+            pill_value.textContent = hint_only ? '—' : total_element.textContent;
+            pill_value.classList.toggle('is-placeholder', hint_only);
         }
         update_header_sheet_name();
         if (display_only === true || shared_preview) return;
@@ -1539,13 +1563,40 @@ function reset_sheet() {
 const SIDEBAR_STORAGE_KEY = storage_namespace + 'sidebar-pinned';
 let sidebar_pinned = false;
 const TOTAL_POSITION_STORAGE_KEY = storage_namespace + 'total-position';
+// The fixed top row sits outside the sheet grid, so it mirrors the result
+// track width measured on a hidden sizer. The sizer is display:none while the
+// total is at the bottom; a width of 0 would make the value jump for a frame.
+function sync_top_total_width() {
+    const top_sizer = ui_element('top-total-sizer');
+    const content = ui_element('content');
+    if (!top_sizer || !content) return;
+    const width = top_sizer.getBoundingClientRect().width;
+    if (width > 0) content.style.setProperty('--total-result-width', `${width}px`);
+}
+
 function set_total_position(top) {
-    document.body.classList.toggle('total-top', top);
     const button = ui_element('total-position');
+    const had_focus = document.activeElement === button;
+    document.body.classList.toggle('total-top', top);
+    const total = ui_element('total');
+    const total_container = ui_element(top ? 'top-total-copy' : 'bottom-total-copy');
+    if (total && total_container) {
+        if (total.parentElement !== total_container) total_container.appendChild(total);
+        if (total.classList.contains('is-placeholder')) {
+            total.textContent = top ? '—' : total.getAttribute('data-placeholder-sum');
+        }
+    }
     if (button) {
+        const container = ui_element(top ? 'top-total-inner' : 'total-row');
+        if (container && button.parentElement !== container) {
+            if (top) container.prepend(button);
+            else container.appendChild(button);
+            if (had_focus) button.focus({ preventScroll: true });
+        }
         button.setAttribute('aria-label', top ? 'Move total to bottom' : 'Move total to top');
         button.title = button.getAttribute('aria-label');
     }
+    if (top) sync_top_total_width();
 }
 function toggle_total_position() {
     const top = !document.body.classList.contains('total-top');
@@ -1808,6 +1859,7 @@ function init_header_menu() {
     });
 }
 
+let copy_message;
 async function copy_total() {
     const total = ui_element('total');
     if (total.classList.contains('is-placeholder')) {
@@ -1821,11 +1873,56 @@ async function copy_total() {
         show_message({ tone: 'error', text: 'Could not copy the total.' });
         return;
     }
-    show_message({ tone: 'success', text: `Total copied: ${value}` });
+    const text = `Total copied: ${value}`;
+    if (copy_message && copy_message.text !== text) copy_message.dismiss();
+    copy_message = show_message({ tone: 'success', text, timeout: 1500 });
+}
+
+function init_total_display() {
+    const row = ui_element('total-row');
+    const pill = ui_element('total-pill');
+    const top_copy = ui_element('top-total-copy');
+    const bottom_copy = ui_element('bottom-total-copy');
+    const messages = ui_element('messages');
+    if (!row || !pill || !top_copy || !bottom_copy || !messages) return;
+
+    pill.addEventListener('click', copy_total);
+    top_copy.addEventListener('click', copy_total);
+    bottom_copy.addEventListener('click', copy_total);
+    // The fixed row sits outside the sheet grid. Mirror its result track width.
+    const top_sizer = ui_element('top-total-sizer');
+    const content = ui_element('content');
+    if (top_sizer) {
+        new window.ResizeObserver(sync_top_total_width).observe(top_sizer, { box: 'border-box' });
+    }
+    new window.IntersectionObserver(([entry]) => {
+        pill.classList.toggle('is-visible', !entry.isIntersecting);
+    }).observe(row);
+
+    // Measure the message stack at its usual offset before deciding if it
+    // needs to sit above the inline total at the current scroll position.
+    let lift = 0;
+    const position_messages = () => {
+        const stack = messages.getBoundingClientRect();
+        const total = row.getBoundingClientRect();
+        const bottom = stack.bottom + lift;
+        const top = stack.top + lift;
+        const overlaps = total.height && stack.height && top < total.bottom + 8 && bottom > total.top - 8;
+        const next_lift = overlaps ? bottom - total.top + 8 : 0;
+        if (lift !== next_lift) {
+            lift = next_lift;
+            messages.style.setProperty('--message-lift', `${lift}px`);
+        }
+    };
+    const resize = new window.ResizeObserver(position_messages);
+    resize.observe(messages);
+    resize.observe(content);
+    window.addEventListener('resize', position_messages);
+    window.addEventListener('scroll', position_messages, { passive: true });
 }
 
 function handle_header_keys(event) {
-    if (event.isComposing) return;
+    if (event.isComposing || ui_element('delete-sheet-dialog')?.open) return;
     if (event.key === 'F1' || event.key === 'F2' || (event.ctrlKey && !event.altKey && !event.metaKey && (event.key === '/' || event.key === '?'))) {
         event.preventDefault();
         open_help_dialog(event.key === 'F1' ? 'quick-help-dialog' : 'shortcuts-dialog');
@@ -1896,13 +1993,18 @@ function delete_from_sidebar(id) {
     const list = ui_element('shortsave-list');
     const ids = list_shortsaves().map(entry => entry.id);
     const index = ids.indexOf(id);
-    delete_shortsave(id);
-    render_shortsave_list();
-    if (!list || list_shortsaves().some(entry => entry.id === id)) return;
-    // The focused button is gone: move on to the neighbouring entry.
-    const remaining = list.querySelectorAll('.shortsave-open');
-    const target = remaining[Math.min(index, remaining.length - 1)] || ui_element('sidebar-title');
-    if (target) target.focus();
+    delete_shortsave(id, () => {
+        render_shortsave_list();
+        if (!list) return;
+        const remaining = Array.from(list.querySelectorAll('.shortsave-open'));
+        const target = remaining.find(entry => entry.getAttribute('data-id') === id) ||
+            remaining[Math.min(index, remaining.length - 1)];
+        if (target) set_roving_entry(target);
+        const focus_target = is_wide_layout() || is_drawer_open()
+            ? target || ui_element('sidebar-title')
+            : ui_element('drawer-toggle');
+        if (focus_target) focus_target.focus();
+    });
 }
 
 function new_sheet_from_header() {
@@ -1940,6 +2042,7 @@ function init_sidebar() {
     load_total_position();
     const total_position = ui_element('total-position');
     if (total_position) total_position.addEventListener('click', toggle_total_position);
+    init_total_display();
     const sidebar_new = ui_element('sidebar-new-sheet');
     if (sidebar_new) sidebar_new.addEventListener('click', new_sheet_from_header);
     init_header_menu();

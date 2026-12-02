@@ -11,7 +11,7 @@ assert.match(css, /@media\s*\(prefers-color-scheme:\s*dark\)\s*{\s*:root\s*{/);
 const palettes = [...css.matchAll(/:root\s*{([^{}]*)}/g)];
 assert.strictEqual(palettes.length, 2);
 for (const [, palette] of palettes) {
-    for (const name of ['background', 'surface', 'text', 'muted', 'border', 'hover', 'active', 'selection', 'accent', 'danger', 'warning', 'info', 'success', 'error']) {
+    for (const name of ['background', 'surface', 'text', 'muted', 'border', 'hover', 'active', 'selection', 'accent', 'danger', 'warning', 'info', 'success', 'error', 'definition']) {
         assert.match(palette, new RegExp(`--${name}:`));
     }
 }
@@ -40,6 +40,12 @@ for (const [index, [, palette]] of palettes.entries()) {
     };
     for (const name of ['text', 'accent', 'info', 'warning', 'danger']) {
         assert.ok(contrast(colour(name), colour('surface')) >= 4.5, `Message ${name} contrast in palette ${index}`);
+    }
+    // Definitions need a clearly readable blue; the dark palette asks for more.
+    for (const name of ['line', 'surface', 'active']) {
+        const ratio = contrast(colour('definition'), colour(name));
+        const minimum = index === 0 ? 4.5 : (name === 'active' ? 7 : 9);
+        assert.ok(ratio >= minimum, `Palette ${index}: definition/${name} contrast ${ratio} < ${minimum}`);
     }
     for (const name of ['active', 'line', 'surface', 'background', 'text']) {
         const ratio = contrast(colour('selection'), colour(name));

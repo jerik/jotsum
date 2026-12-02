@@ -26,7 +26,7 @@ The page follows your system’s light/dark setting. It includes an app icon for
 | | |
 | --- | --- |
 | Line result | Each line is evaluated on its own; the result appears on the right, rounded to two decimals by default |
-| Total | All contributing line results are summed in a fixed bar; move it to the top with its arrow |
+| Total | All contributing line results are summed in the total line below the sheet with a bold value. Its arrow moves the line below the header. |
 | Escaping | `'2024` keeps a number out of the calculation |
 | Headings | `# Rechnung 2024` labels a section without counting its numbers |
 | Variables | `:rate = 85`, used later as `12 * :rate` |
@@ -162,7 +162,7 @@ No hint is shown while the caret is in the line, since a half-typed line is brok
 
 ## Input
 
-**Paste.** Pasting multi-line text creates one line per row and evaluates all of them.
+**Paste.** Pasting multi-line text creates one sheet line per pasted line and evaluates all of them.
 
 **Saved sheets.** Sheets are saved automatically in this browser. A tab can restore its own selection after a reload when sessionStorage is available; a tab without its own selection starts empty after migration. Several sheets are kept side by side; see [Shortsaves](#shortsaves) and [Working in multiple tabs](#working-in-multiple-tabs).
 
@@ -186,11 +186,11 @@ Click **Share** in the header to copy a self-contained link. The sheet lives in 
 
 The compact header has icons for **Saved sheets**, **New sheet**, **Share**, and **⋯**, alongside the open sheet’s name. The menu offers text file import and export, decimals, quick help, keyboard shortcuts, offline download, **About / GitHub**, and the version. Changing decimals closes the menu.
 
-The total defaults to a fixed bottom bar. Its arrow moves it directly below the header and back; this browser remembers the choice. Messages appear above the bottom bar, or near the bottom edge when the total is at the top.
+The total appears below the last line, with a thin separator and a bold value in the result column. Clicking the value copies it, like `Alt+C`. A floating pill shows the total when the total line scrolls out of view. The arrow moves the total line directly below the header and back. The browser remembers the choice.
 
 ## Messages
 
-Messages appear as an overlay at the bottom. Confirmations disappear after 5 seconds (paused while hovered or focused); messages with an action and errors stay until dismissed. Press `Esc` to dismiss the newest message when the menu and drawer are closed, or use its **×** button. A failed save in this browser shows a message with **Export** to keep a copy.
+Messages appear as an overlay at the bottom. Confirmations disappear after 5 seconds, “Total copied” after 1.5 seconds (paused while hovered or focused); messages with an action and errors stay until dismissed. Press `Esc` to dismiss the newest message when the menu and drawer are closed, or use its **×** button. A failed save in this browser shows a message with **Export** to keep a copy.
 
 ## Shortsaves
 
@@ -202,7 +202,7 @@ Every sheet is a shortsave. It is saved automatically on every change; there is 
 
 **Open and edit.** Tap or click an entry to open it. You keep editing it in place, and every change lands in the same shortsave.
 
-**Delete.** The delete icon next to an entry asks for confirmation (“Delete this sheet?”) and then removes the saved sheet; there is no undo button. Deleting the sheet that is open leaves an empty sheet. Another tab still displaying it can restore it by continuing to type; see [A notice about another tab](#a-notice-about-another-tab).
+**Delete.** The delete icon next to an entry asks for confirmation in a dialog (“Delete sheet?”, **Cancel** is preselected) and then removes the saved sheet; there is no undo button. Deleting the sheet that is open leaves an empty sheet. Another tab still displaying it can restore it by continuing to type; see [A notice about another tab](#a-notice-about-another-tab).
 
 **Only this browser.** Shortsaves live in the localStorage of this browser on this device. Nothing is synced, another browser or device does not see them, and clearing the site data deletes them. Single sheets can be exported and imported as text files; exporting all sheets at once is still open ([#7](https://github.com/jerik/jotsum/issues/7)).
 

@@ -10,8 +10,11 @@ assert.doesNotMatch(visible, /Add line/);
 for (const entry of ['Import .txt…', 'Export .txt', 'Quick help', 'Keyboard shortcuts', 'About / GitHub']) assert.ok(header.includes(entry));
 assert.doesNotMatch(header, /Add line|id="add-line"/);
 assert.match(html, /<title>jotsum<\/title>/);
+assert.match(header, /<li class="menu-meta"><span id="version"><\/span><\/li>/);
 assert.strictEqual([...html.matchAll(/id="total"/g)].length, 1);
-assert.match(html, /class="total-bar"[\s\S]*id="total"/);
+assert.doesNotMatch(header, /id="total"|Σ/);
+assert.match(html, /<\/jo-sheet>\s*<div id="total-row"[^>]*>\s*<span[^>]*>Total<\/span>\s*<button[^>]*id="bottom-total-copy"[^>]*><jo-total id="total">/);
+assert.match(html, /body\.total-top \.total-row, body\.total-top \.pill-position \{ display: none; \}/);
 const shortcutList = html.match(/<div id="shortcut-list">([\s\S]*?)<\/div>/)[1];
 assert.deepStrictEqual([...shortcutList.matchAll(/<h3>([^<]+)<\/h3>\s*<ul>/g)].map(m => m[1]),
     ['Help', 'Saved sheets', 'Sheet']);
@@ -30,10 +33,25 @@ window.location = new URL('https://example.test/');
 window.history = { replaceState: (_a, _b, url) => { window.location = new URL(url); } };
 const ids = ['sidebar', 'drawer-toggle', 'shortsave-list', 'shortsave-empty', 'sidebar-title', 'new-sheet',
     'content', 'header-actions', 'drawer-backdrop', 'more-actions', 'more-toggle', 'add-line',
-    'quick-help', 'quick-help-dialog', 'shortcuts-dialog', 'pin-sidebar', 'sheet-count', 'keyboard-shortcuts', 'current-sheet-name', 'total', 'total-position', 'sidebar-new-sheet', 'decimals-toggle', 'messages'];
+    'quick-help', 'quick-help-dialog', 'shortcuts-dialog', 'pin-sidebar', 'sheet-count', 'keyboard-shortcuts', 'current-sheet-name', 'total', 'total-position', 'total-row', 'top-total-inner',
+    'top-total-copy', 'bottom-total-copy', 'total-pill', 'total-pill-value', 'sidebar-new-sheet', 'decimals-toggle', 'messages'];
+let on_total_intersection;
+window.IntersectionObserver = class {
+    constructor(callback) { on_total_intersection = callback; }
+    observe(target) { assert.strictEqual(target, nodes['total-row']); }
+};
+window.ResizeObserver = class { observe() {} };
 const nodes = Object.fromEntries(ids.map(id => [id, mockUiElement(id.endsWith('-dialog') ? 'dialog' : 'div')]));
+Object.assign(nodes, mockDeleteSheetDialog());
 for (const [id, node] of Object.entries(nodes)) node.id = id;
 nodes['more-actions'].hidden = true;
+nodes['bottom-total-copy'].appendChild(nodes.total);
+nodes['total-row'].appendChild(nodes['total-position']);
+nodes['top-total-inner'].appendChild(nodes['top-total-copy']);
+nodes['top-total-inner'].prepend = node => {
+    nodes['top-total-inner'].children.unshift(node);
+    node.parentElement = nodes['top-total-inner'];
+};
 nodes.sidebar.appendChild(nodes['sidebar-title']);
 nodes['add-line'].tagName = 'BUTTON';
 nodes['more-actions'].appendChild(nodes['add-line']);
@@ -187,8 +205,8 @@ assert.strictEqual(document.activeElement, entries.find(entry => entry.getAttrib
 api.handle_sheet_list_keys({ key: 'Enter', target: entries[0], preventDefault() {} });
 assert.strictEqual(document.body.classList.contains('drawer-open'), false);
 assert.deepStrictEqual(sheet.querySelectorAll().map(line => line.textContent), api.load_store().find(entry => entry.id === entries[0].getAttribute('data-id')).lines);
-window.confirm = () => true;
 api.delete_shortsave(entries[0].getAttribute('data-id'));
+nodes['delete-sheet-dialog'].close('delete');
 api.render_shortsave_list();
 assert.strictEqual(nodes['sheet-count'].textContent, String(api.load_store().length));
 // Dynamic list queries model redraws and real focus events.
@@ -221,6 +239,9 @@ key('ArrowDown', { altKey: true });
 assert.strictEqual(document.activeElement.getAttribute('data-id'), 'nav-b');
 roving();
 api.handle_sheet_list_keys({ key: 'Delete', target: document.activeElement, preventDefault() {} });
+assert.ok(nodes['delete-sheet-dialog'].open);
+assert.ok(api.load_store().some(entry => entry.id === 'nav-b'));
+nodes['delete-sheet-dialog'].close('delete');
 assert.ok(!api.load_store().some(entry => entry.id === 'nav-b'));
 roving();
 api.sync_sidebar_layout();
@@ -246,6 +267,22 @@ for (let i = 0; i < api.HELP_EXAMPLES.length; i++) {
         api.HELP_EXAMPLES[i].split('\n')[0].slice(2));
     assert.ok(html.includes(api.HELP_EXAMPLES[i].replace(/'/g, '&#x27;')));
 }
+api.import_sheet_text(':rate = 85');
+const definition = sheet.querySelectorAll()[0];
+const definitionSum = mockUiElement('jo-sum');
+definition.nextElementSibling = definitionSum;
+sheet.update_total(true);
+assert.ok(definitionSum.classList.contains('is-definition'));
+assert.ok(!definitionSum.classList.contains('is-muted'));
+definition.textContent = '---';
+sheet.update_total(true);
+assert.ok(!definitionSum.classList.contains('is-definition'));
+assert.ok(definitionSum.classList.contains('is-muted'));
+definition.textContent = '12';
+sheet.update_total(true);
+assert.ok(!definitionSum.classList.contains('is-definition'));
+assert.ok(!definitionSum.classList.contains('is-muted'));
+
 api.import_sheet_text('# Heading 100\n5\n---');
 const heading = sheet.querySelectorAll()[0];
 heading.nextElementSibling = mockUiElement('jo-sum');
@@ -256,14 +293,37 @@ assert.strictEqual(api.evaluate_sheet(['# Heading 100', '5', '---']).total, 5);
 assert.strictEqual(api.evaluate_sheet(['# Heading 100']).counted[0], false);
 api.load_total_position();
 assert.ok(!document.body.classList.contains('total-top'));
+assert.strictEqual(nodes['total-position'].parentElement, nodes['total-row']);
+assert.strictEqual(nodes.total.parentElement, nodes['bottom-total-copy']);
+assert.strictEqual(nodes['total-pill-value'].textContent, nodes.total.textContent);
+assert.ok(!nodes['total-pill-value'].classList.contains('is-placeholder'));
+on_total_intersection([{ isIntersecting: false }]);
+assert.ok(nodes['total-pill'].classList.contains('is-visible'));
+on_total_intersection([{ isIntersecting: true }]);
+assert.ok(!nodes['total-pill'].classList.contains('is-visible'));
+let focusOptions;
+document.activeElement = nodes['total-position'];
+nodes['total-position'].focus = options => { focusOptions = options; };
 nodes['total-position'].emit('click');
+assert.deepStrictEqual(focusOptions, { preventScroll: true });
+assert.ok(document.body.classList.contains('total-top'));
+assert.strictEqual(nodes['total-position'].parentElement, nodes['top-total-inner']);
+assert.strictEqual(nodes.total.parentElement, nodes['top-total-copy']);
+assert.strictEqual(String(nodes.total.textContent), '5');
 assert.strictEqual(window.localStorage.getItem(api.TOTAL_POSITION_STORAGE_KEY), 'top');
 assert.strictEqual(nodes['total-position'].getAttribute('aria-label'), 'Move total to bottom');
 document.body.classList.remove('total-top');
+nodes['bottom-total-copy'].appendChild(nodes.total);
+nodes['total-row'].appendChild(nodes['total-position']);
 api.load_total_position();
 assert.ok(document.body.classList.contains('total-top'));
+assert.strictEqual(nodes.total.parentElement, nodes['top-total-copy']);
+assert.strictEqual(nodes['total-position'].parentElement, nodes['top-total-inner']);
 nodes['total-position'].emit('click');
+assert.ok(!document.body.classList.contains('total-top'));
 assert.strictEqual(window.localStorage.getItem(api.TOTAL_POSITION_STORAGE_KEY), 'bottom');
+assert.strictEqual(nodes['total-position'].parentElement, nodes['total-row']);
+assert.strictEqual(nodes.total.parentElement, nodes['bottom-total-copy']);
 api.save_store(Array.from({ length: 100 }, (_, i) => ({ id: 'badge-' + i, lines: ['1'] })));
 api.render_shortsave_list();
 assert.strictEqual(nodes['sheet-count'].textContent, '99+');
@@ -285,11 +345,18 @@ assert.strictEqual(window.localStorage.getItem(api.TOTAL_POSITION_STORAGE_KEY), 
 
     api.new_sheet();
     assert.ok(nodes.total.classList.contains('is-placeholder'));
+    assert.strictEqual(nodes.total.textContent, '—');
+    assert.strictEqual(nodes['total-pill-value'].textContent, '—');
+    assert.ok(nodes['total-pill-value'].classList.contains('is-placeholder'));
     assert.ok(key('c', alt).prevented);
     assert.strictEqual(lastMessage().className, 'message message-info');
     assert.strictEqual(lastMessage().children[1].textContent, 'No total to copy.');
     assert.deepStrictEqual(writes, []);
     key('Escape');
+    previewApi.toggle_total_position();
+    assert.strictEqual(nodes.total.textContent, sheet.querySelectorAll()[0].getAttribute('data-placeholder-sum'));
+    previewApi.toggle_total_position();
+    assert.strictEqual(nodes.total.textContent, '—');
 
     api.import_sheet_text('12.125\n8');
     // The browser exposes the rendered total as a string.
@@ -311,6 +378,14 @@ assert.strictEqual(window.localStorage.getItem(api.TOTAL_POSITION_STORAGE_KEY), 
     assert.strictEqual(lastMessage().className, 'message message-success');
     assert.strictEqual(lastMessage().children[1].textContent, 'Total copied: ' + displayed);
     key('Escape');
+
+    for (const id of ['top-total-copy', 'bottom-total-copy', 'total-pill']) {
+        nodes[id].emit('click');
+        await Promise.resolve();
+        assert.strictEqual(lastMessage().children[1].textContent, 'Total copied: ' + displayed);
+        key('Escape');
+    }
+    assert.deepStrictEqual(writes, [displayed, displayed, displayed, displayed]);
 
     window.navigator.clipboard.writeText = async () => { throw new Error('Clipboard unavailable'); };
     assert.ok(key('c', alt).prevented);

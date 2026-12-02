@@ -31,6 +31,55 @@ test('Alt+C copies the displayed total', async ({ page, context }) => {
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('20');
 });
 
+test('the bottom total value copies by click, Enter and Space', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('12\n8'));
+  const row = page.locator('#total-row');
+  const copy = row.getByRole('button', { name: 'Copy total' });
+  await expect(row.getByRole('button')).toHaveCount(2);
+  await expect(copy).toHaveCSS('cursor', 'pointer');
+  await row.locator('#total').click();
+  await expect(page.getByText('Total copied: 20', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('20');
+
+  await row.locator('#total-position').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS('outline-style', 'solid');
+  for (const key of ['Enter', 'Space']) {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.keyboard.press(key);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('20');
+  }
+});
+
+test('the delete sheet dialog keeps a sheet on Cancel or Escape and deletes on confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('# Groceries\n20'));
+  await page.getByRole('button', { name: 'Saved sheets (1)' }).click();
+  const entry = page.getByRole('button', { name: 'Groceries, total 20', exact: true });
+  const remove = page.getByRole('button', { name: 'Delete “Groceries”', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Delete sheet?' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  for (const dismiss of [() => cancel.click(), () => page.keyboard.press('Escape')]) {
+    await remove.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Groceries');
+    await expect(cancel).toBeFocused();
+    await dismiss();
+    await expect(dialog).toBeHidden();
+    await expect(entry).toBeFocused();
+  }
+  await entry.press('Delete');
+  await expect(cancel).toBeFocused();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(entry).toHaveCount(0);
+  await expect(page.locator('#sidebar-title')).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Saved sheets (0)' })).toBeVisible();
+});
+
 test('Alt+C reports that an empty sheet has no total to copy', async ({ page }) => {
   await expect(page.locator('#total')).toHaveClass(/is-placeholder/);
 
@@ -40,8 +89,7 @@ test('Alt+C reports that an empty sheet has no total to copy', async ({ page }) 
 });
 
 test('initial start of page with line and sum', async ({ page }) => {
-  // Expect a title "to contain" a substring.
-  await expect(page).toHaveTitle(/jotsum/);
+  await expect(page).toHaveTitle('jotsum');
 
   const jol = await page.locator('//jo-line').count(); 
   const jos = await page.locator('//jo-sum').count(); 
@@ -109,20 +157,48 @@ test('apostrophe escapes a number so it is not counted', async ({ page }) => {
 });
 
 test('a variable defined on one line is usable on a later line', async ({ page }) => {
-  const text = ':rate = 85\nConsulting 12 * :rate';
+  const text = ':rate = 85\nConsulting 12 * :rate\n:a = 1 1';
   await page.goto('/jotsum.html?text=' + encodeURIComponent(text));
 
   const lines = page.locator('jo-line');
-  await expect(lines).toHaveCount(2);
+  await expect(lines).toHaveCount(3);
 
   const defLine = lines.nth(0);
   const defSum = defLine.locator('xpath=following-sibling::jo-sum[1]');
   await expect(defLine).toHaveClass(/is-definition/);
-  await expect(defSum).toHaveClass(/is-muted/);
+  await expect(defSum).toHaveClass(/is-definition/);
 
   const secondLine = lines.nth(1);
   const secondSum = secondLine.locator('xpath=following-sibling::jo-sum[1]');
   await expect(secondSum).toHaveText('1020');
+  await expect(defSum).toHaveCSS('font-style', 'italic');
+  const resolveColours = () => page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('span'));
+    const colours = ['--definition', '--error'].map(token => {
+      probe.style.color = `var(${token})`;
+      return getComputedStyle(probe).color;
+    });
+    probe.remove();
+    return colours;
+  });
+  const [definitionColour, errorColour] = await resolveColours();
+  await expect(defLine).toHaveCSS('color', definitionColour);
+  await expect(defSum).toHaveCSS('color', definitionColour);
+  await expect(secondSum).not.toHaveCSS('color', definitionColour);
+  await defLine.focus();
+  await expect(defLine).toHaveClass(/is-active/);
+  await expect(defLine).toHaveCSS('color', definitionColour);
+  const brokenSum = lines.nth(2).locator('xpath=following-sibling::jo-sum[1]');
+  await expect(brokenSum).toHaveClass(/is-definition/);
+  await expect(brokenSum).toHaveText('?');
+  await expect(brokenSum).toHaveCSS('font-style', 'normal');
+  await expect(brokenSum).toHaveCSS('color', errorColour);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const [darkDefinitionColour, darkErrorColour] = await resolveColours();
+  expect(darkDefinitionColour).not.toBe(definitionColour);
+  await expect(defLine).toHaveCSS('color', darkDefinitionColour);
+  await expect(defSum).toHaveCSS('color', darkDefinitionColour);
+  await expect(brokenSum).toHaveCSS('color', darkErrorColour);
   await expect(page.locator('#total')).toHaveText('1020');
 });
 
@@ -410,31 +486,261 @@ test('Ctrl+Delete on the only line saves the cleared sheet', async ({ page }) =>
 });
 
 test('total aligns with the sheet at every layout width and position', async ({ page }) => {
-  for (const width of [400, 700, 1024, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 900 });
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('12\n8'));
+  for (const width of [320, 400, 875, 1400, 2560]) {
+    await page.setViewportSize({ width, height: width === 875 ? 600 : 900 });
     for (const pinned of [false, true]) {
+      await page.evaluate(pinned => document.body.classList.toggle('sidebar-pinned', pinned), pinned);
       for (const top of [false, true]) {
-        await page.evaluate(({ pinned, top }) => {
-          document.body.classList.toggle('sidebar-pinned', pinned);
-          document.body.classList.toggle('total-top', top);
-        }, { pinned, top });
-        const edges = await page.evaluate(() => {
-          const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        if (top) await page.locator('#total-row #total-position').click();
+        await expect(page.locator('#total')).toBeVisible();
+        const total = page.locator('#total');
+        const resultStyle = await page.locator('jo-sum').first().evaluate(sum => {
+          const style = getComputedStyle(sum);
           return {
-            label: rect('.total-inner > span').left,
-            sheet: rect('jo-line').left,
-            total: rect('#total').right,
-            result: rect('jo-sum').right,
-            toggle: rect('#drawer-toggle svg').left,
-            actions: rect('#header-actions').right,
-            width: document.documentElement.clientWidth
+            'font-family': style.fontFamily, 'font-size': style.fontSize,
+            'background-color': style.backgroundColor, color: style.color,
+            padding: style.padding, height: style.height
           };
         });
-        expect(Math.abs(edges.label - edges.sheet)).toBeLessThan(1);
-        expect(Math.abs(edges.total - edges.result)).toBeLessThan(1);
-        expect(Math.abs(edges.toggle - 16)).toBeLessThan(1);
-        expect(edges.width - edges.actions).toBe(16);
+        for (const [property, value] of Object.entries(resultStyle)) {
+          await expect(total).toHaveCSS(property, value);
+        }
+        await expect(total).toHaveCSS('font-weight', '700');
+        const edges = await page.evaluate(top => {
+          const rect = selector => document.querySelector(selector).getBoundingClientRect();
+          const textRect = element => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getBoundingClientRect();
+          };
+          return {
+            sheet: rect('.content').toJSON(),
+            label: textRect(document.querySelector(top ? '#top-total-inner .total-label' : '#total-row .total-label')).left,
+            line: textRect(document.querySelector('jo-line')).left,
+            total: rect('#total').right,
+            totalText: textRect(document.querySelector('#total')).right,
+            results: Array.from(document.querySelectorAll('jo-sum'), sum => sum.getBoundingClientRect().right),
+            resultText: Array.from(document.querySelectorAll('jo-sum'), sum => textRect(sum).right),
+            header: rect('.wrap').toJSON(),
+            drawer: rect('#drawer-toggle').left,
+            more: rect('#more-toggle').right,
+            topTotal: rect('.top-total').toJSON(),
+            width: document.documentElement.clientWidth
+          };
+        }, top);
+        expect(Math.abs(edges.label - edges.line)).toBeLessThanOrEqual(1);
+        for (const result of edges.results) expect(Math.abs(edges.total - result)).toBeLessThanOrEqual(1);
+        for (const result of edges.resultText) expect(Math.abs(edges.totalText - result)).toBeLessThanOrEqual(1);
+        if (width >= 1400) expect(edges.sheet.width).toBeLessThanOrEqual(760);
+        expect(Math.abs(edges.header.left - edges.sheet.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs(edges.header.right - edges.sheet.right)).toBeLessThanOrEqual(1);
+        expect(Math.abs(edges.drawer - edges.sheet.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs(edges.more - edges.sheet.right)).toBeLessThanOrEqual(1);
+        if (top) {
+          const pageBackground = await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor);
+          const topRow = page.locator('.top-total');
+          await expect(topRow).toHaveCSS('position', 'fixed');
+          await expect(topRow).toHaveCSS('background-color', pageBackground);
+          await expect(topRow).toHaveCSS('border-bottom-width', '1px');
+          await expect(topRow).toHaveCSS('box-shadow', 'none');
+          expect(Math.abs(edges.topTotal.left - edges.sheet.left)).toBeLessThanOrEqual(1);
+          expect(Math.abs(edges.topTotal.right - edges.sheet.right)).toBeLessThanOrEqual(1);
+          await page.locator('#top-total-inner #total-position').click();
+        }
+        const sidebarWidth = pinned && width >= 700 ? 260 : 0;
+        expect(Math.abs(edges.sheet.left - sidebarWidth - (edges.width - edges.sheet.right))).toBeLessThanOrEqual(1);
       }
     }
   }
+});
+
+test('the total rows mirror separator spacing and use sheet typography', async ({ page }) => {
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('12\n8'));
+  const measure = top => page.evaluate(top => {
+    const row = document.querySelector(top ? '.top-total' : '#total-row');
+    const rect = row.getBoundingClientRect();
+    const style = getComputedStyle(row);
+    const separator = top
+      ? rect.bottom - parseFloat(style.borderBottomWidth)
+      : rect.top + parseFloat(style.borderTopWidth);
+    const gap = selector => {
+      const box = row.querySelector(selector).getBoundingClientRect();
+      return top ? separator - box.bottom : box.top - separator;
+    };
+    const label = getComputedStyle(row.querySelector('.total-label'));
+    const line = getComputedStyle(document.querySelector('jo-line'));
+    return {
+      gaps: [gap('#total'), gap('#total-position')],
+      inset: parseFloat(style.getPropertyValue('--top-total-inset')),
+      labelFamily: label.fontFamily,
+      labelSize: label.fontSize,
+      labelWeight: label.fontWeight,
+      lineFamily: line.fontFamily,
+      lineSize: line.fontSize
+    };
+  }, top);
+
+  const bottom = await measure(false);
+  await page.getByRole('button', { name: 'Move total to top' }).click();
+  const top = await measure(true);
+  for (const [index, topGap] of top.gaps.entries()) {
+    expect(Math.abs(topGap - top.inset)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bottom.gaps[index] - topGap)).toBeLessThanOrEqual(1);
+  }
+  for (const row of [bottom, top]) {
+    expect(row.labelFamily).toBe(row.lineFamily);
+    expect(row.labelSize).toBe(row.lineSize);
+    expect(row.labelWeight).toBe('400');
+  }
+});
+
+test('the total arrow stays clear of the scrollbar on a long sheet', async ({ page }) => {
+  const text = Array(80).fill('123456').join('\n');
+  const url = '/jotsum.html?text=' + encodeURIComponent(text);
+  const arrow = page.locator('#total-position');
+  for (const width of [320, 400, 700, 875, 1400]) {
+    await page.setViewportSize({ width, height: 600 });
+    for (const pinned of width >= 700 ? [false, true] : [false]) {
+      await page.evaluate(pinned => localStorage.setItem('jotsum.sidebar-pinned', String(pinned)), pinned);
+      await page.goto(url);
+      if (pinned) await expect(page.locator('body')).toHaveClass(/\bsidebar-pinned\b/);
+      else await expect(page.locator('body')).not.toHaveClass(/\bsidebar-pinned\b/);
+      for (const top of [false, true]) {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const activeArrow = page.locator(top ? '.top-total #total-position' : '#total-row #total-position');
+        await expect(activeArrow).toBeInViewport({ ratio: 1 });
+        const box = await activeArrow.boundingBox();
+        const value = await page.locator('#total').boundingBox();
+        const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+        expect(box.x + box.width).toBeLessThanOrEqual(clientWidth - 16);
+        expect(box.x).toBeGreaterThanOrEqual(value.x + value.width);
+        await arrow.click();
+      }
+    }
+  }
+});
+
+test('moving the total to the top and tabbing to copy preserve the scroll position', async ({ page }) => {
+  await page.setViewportSize({ width: 875, height: 600 });
+  const text = Array(40).fill('123456').join('\n');
+  await page.goto('/jotsum.html?text=' + encodeURIComponent(text));
+  const bottom = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return window.scrollY;
+  });
+  expect(bottom).toBeGreaterThan(500);
+  await expect(page.locator('#total-row #total-position')).toBeInViewport({ ratio: 1 });
+  const arrow = page.locator('#total-position');
+  await arrow.click();
+  await expect(page.locator('.top-total #total-position')).toBeFocused();
+  const afterClick = await page.evaluate(() => window.scrollY);
+  expect(afterClick).toBeGreaterThanOrEqual(bottom - 3);
+
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#top-total-copy')).toBeFocused();
+  const afterTab = await page.evaluate(() => window.scrollY);
+  expect(afterTab).toBeGreaterThanOrEqual(bottom - 3);
+  expect(afterTab).toBeGreaterThanOrEqual(afterClick - 3);
+
+  const checkOutline = async control => {
+    const edges = await control.evaluate(button => {
+      const style = getComputedStyle(button);
+      return {
+        outlineStyle: style.outlineStyle,
+        outlineTop: button.getBoundingClientRect().top -
+          parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset),
+        headerBottom: document.querySelector('.site-header').getBoundingClientRect().bottom
+      };
+    });
+    expect(edges.outlineStyle).toBe('solid');
+    expect(edges.outlineTop).toBeGreaterThanOrEqual(edges.headerBottom);
+  };
+  await checkOutline(page.locator('#top-total-copy'));
+  await page.keyboard.press('Shift+Tab');
+  await expect(arrow).toBeFocused();
+  await checkOutline(arrow);
+  const rowTop = await page.locator('.top-total').evaluate(row => row.getBoundingClientRect().top);
+  const headerBottom = await page.locator('.site-header').evaluate(header => header.getBoundingClientRect().bottom);
+  expect(rowTop).toBeLessThan(headerBottom);
+});
+
+test('a short sheet shows its total directly below the last line', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('12\n8'));
+  await expect(page.locator('.top-total')).toBeHidden();
+  await expect(page.locator('#total-row')).toBeInViewport();
+  await expect(page.locator('#total')).toHaveText('20');
+  const gap = await page.locator('#total-row').evaluate(row =>
+    row.getBoundingClientRect().top - document.querySelector('jo-line:last-of-type').getBoundingClientRect().bottom);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(60);
+  await expect(page.locator('#total-pill')).toBeHidden();
+});
+
+test('the floating pill mirrors and copies an offscreen total until the row scrolls into view', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 875, height: 600 });
+  await page.goto('/jotsum.html?text=' + encodeURIComponent(Array(60).fill('2').join('\n')));
+  await page.locator('jo-line').first().focus();
+  const pill = page.locator('#total-pill');
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveText('Σ 120');
+  const position = await pill.evaluate(element => ({
+    right: document.querySelector('.content').getBoundingClientRect().right - element.getBoundingClientRect().right,
+    bottom: window.innerHeight - element.getBoundingClientRect().bottom
+  }));
+  expect(Math.abs(position.right)).toBeLessThanOrEqual(1);
+  expect(position.bottom).toBe(16);
+  await pill.click();
+  await expect(page.getByText('Total copied: 120', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('120');
+  const messageBottom = await page.locator('#messages').evaluate(element => element.getBoundingClientRect().bottom);
+  const pillTop = await pill.evaluate(element => element.getBoundingClientRect().top);
+  expect(messageBottom).toBeLessThanOrEqual(pillTop);
+
+  await page.locator('#total-row').scrollIntoViewIfNeeded();
+  await expect(page.locator('#total-row')).toBeInViewport();
+  await expect(pill).toBeHidden();
+});
+
+test('the total switches between rows and remembers its position on reload', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 875, height: 600 });
+  await page.goto('/jotsum.html?text=' + encodeURIComponent(Array(60).fill('2').join('\n')));
+  const bottom = page.locator('#total-row');
+  const top = page.locator('.top-total');
+  const total = page.locator('#total');
+  const header = page.locator('.site-header');
+  await expect(top).toBeHidden();
+  await expect(bottom.locator('#total')).toBeVisible();
+  await expect(header).not.toContainText('120');
+  await bottom.getByRole('button', { name: 'Move total to top' }).click();
+  await expect(top).toBeInViewport();
+  await expect(top.locator('#total-position')).toHaveAccessibleName('Move total to bottom');
+  await expect(top.locator('#total')).toBeVisible();
+  await expect(total).toHaveCount(1);
+  await expect(total).toHaveText('120');
+  await expect(bottom).toBeHidden();
+  await expect(header).not.toContainText('120');
+  await expect(page.locator('#total-pill')).toBeHidden();
+
+  await page.reload();
+  await page.locator('jo-line').first().focus();
+  await expect(top.locator('#total')).toHaveText('120');
+  await expect(top).toBeInViewport();
+  await expect(bottom).toBeHidden();
+  await expect(page.locator('#total-pill')).toBeHidden();
+  await top.locator('#top-total-copy').click();
+  await expect(page.getByText('Total copied: 120', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('120');
+  await top.locator('#total-position').click();
+  await expect(top).toBeHidden();
+  await expect(bottom.locator('#total')).toBeVisible();
+  await expect(bottom.locator('#total-position')).toHaveAccessibleName('Move total to top');
+  await page.locator('jo-line').first().focus();
+  await expect(page.locator('#total-pill')).toBeVisible();
+  await page.reload();
+  await expect(top).toBeHidden();
+  await expect(bottom.locator('#total')).toHaveText('120');
 });
