@@ -89,7 +89,7 @@ test('Alt+C reports that an empty sheet has no total to copy', async ({ page }) 
 });
 
 test('initial start of page with line and sum', async ({ page }) => {
-  await expect(page).toHaveTitle('jotsum · R4');
+  await expect(page).toHaveTitle('jotsum');
 
   const jol = await page.locator('//jo-line').count(); 
   const jos = await page.locator('//jo-sum').count(); 
