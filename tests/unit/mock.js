@@ -86,7 +86,18 @@ global.mockUiElement = function (tagName = 'DIV') {
     node.focus = () => { document.activeElement = node; };
     if (node.tagName === 'DIALOG') {
         node.showModal = () => { node.open = true; };
-        node.close = () => { node.open = false; node.emit('close'); };
+        node.close = (value = node.returnValue) => {
+            if (!node.open) return;
+            node.returnValue = value;
+            node.open = false;
+            node.onclose?.();
+            node.emit('close');
+        };
     }
     return node;
 };
+
+global.mockDeleteSheetDialog = () => ({
+    'delete-sheet-dialog': mockUiElement('dialog'),
+    'delete-sheet-description': mockUiElement('p')
+});

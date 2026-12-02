@@ -13,7 +13,6 @@ function storage(area) {
 }
 const listeners = {};
 window.addEventListener = (name, listener) => { listeners[name] = listener; };
-window.confirm = () => true;
 
 // Same minimal DOM as shortsave.test.js: only what the sheet and page load use.
 function element(node, tagName) {
@@ -48,8 +47,9 @@ function load(tab) {
     sheet.removeChild = node => sheet.children.splice(sheet.children.indexOf(node), 1);
     Object.defineProperty(sheet, 'firstChild', { get: () => sheet.children[0] });
     const total = element(new HTMLElement(), 'SPAN');
+    const deleteDialog = mockDeleteSheetDialog();
     global.document = {
-        getElementById: id => id === 'sheet' ? sheet : total,
+        getElementById: id => id === 'sheet' ? sheet : deleteDialog[id] || total,
         createElement: tag => element(tag === 'jo-line' ? new api.JoLine() : new HTMLElement(), tag.toUpperCase()),
         addEventListener: () => {}
     };
@@ -105,11 +105,9 @@ test('saving preserves foreign additions, edits and deletions without an event',
 });
 test('delayed delete confirmation uses the store after the foreign write', () => {
     const { page } = seeded();
-    window.confirm = () => {
-        put([{ id: 'A', lines: ['Foreign A 77'] }, { id: 'B', lines: ['B 20'] }, { id: 'D', lines: ['New 40'] }]);
-        return true;
-    };
     page.api.delete_shortsave('B');
+    put([{ id: 'A', lines: ['Foreign A 77'] }, { id: 'B', lines: ['B 20'] }, { id: 'D', lines: ['New 40'] }]);
+    document.getElementById('delete-sheet-dialog').close('delete');
     assert.deepStrictEqual(entries(), [{ id: 'A', lines: ['Foreign A 77'] }, { id: 'D', lines: ['New 40'] }]);
     assert.deepStrictEqual(page.texts(), ['A 10']);
 });

@@ -6,7 +6,7 @@ Date.now = () => now;
 global.setTimeout = (run, delay) => { timers.set(++sequence, { run, at: now + delay }); return sequence; };
 global.clearTimeout = id => timers.delete(id);
 function tick(ms) { now += ms; for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); } }
-const nodes = { messages: mockUiElement(), 'more-actions': mockUiElement(), sidebar: mockUiElement() };
+const nodes = { messages: mockUiElement(), 'more-actions': mockUiElement(), sidebar: mockUiElement(), total: mockUiElement('jo-total') };
 nodes['more-actions'].hidden = true;
 document.getElementById = id => nodes[id] || null;
 document.createElement = tag => mockUiElement(tag);
@@ -48,6 +48,36 @@ message = show_message({ tone: 'success', text: 'duplicate' }); tick(4000);
 assert.strictEqual(show_message({ tone: 'success', text: 'duplicate' }), message);
 tick(4999); assert.strictEqual(stack.length, 1); tick(1); assert.strictEqual(stack.length, 0);
 (async () => {
+    const copy = async value => {
+        nodes.total.textContent = value;
+        handle_header_keys({ key: 'c', altKey: true, preventDefault() {} });
+        await Promise.resolve();
+    };
+    await copy('20');
+    tick(1000);
+    await copy('20');
+    assert.strictEqual(stack.length, 1);
+    tick(1499);
+    assert.strictEqual(stack.length, 1);
+    tick(1);
+    assert.strictEqual(stack.length, 0);
+
+    await copy('20');
+    await copy('21');
+    assert.deepStrictEqual(stack.map(node => node.children[1].textContent), ['Total copied: 21']);
+    tick(500);
+    stack[0].emit('mouseenter');
+    stack[0].emit('focusin');
+    tick(2000);
+    stack[0].emit('mouseleave');
+    tick(2000);
+    assert.strictEqual(stack.length, 1);
+    stack[0].emit('focusout', { relatedTarget: null });
+    tick(999);
+    assert.strictEqual(stack.length, 1);
+    tick(1);
+    assert.strictEqual(stack.length, 0);
+
     let ran = 0;
     message = show_message({ tone: 'success', text: 'action', action: { label: 'Run', run: () => { ran++; } } });
     tick(100000); assert.strictEqual(stack.length, 1);

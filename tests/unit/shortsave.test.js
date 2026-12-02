@@ -31,8 +31,9 @@ function fixture(search = '') {
     sheet.removeChild = node => sheet.children.splice(sheet.children.indexOf(node), 1);
     Object.defineProperty(sheet, 'firstChild', { get: () => sheet.children[0] });
     const total = element(new HTMLElement(), 'SPAN');
+    const deleteDialog = mockDeleteSheetDialog();
     global.document = {
-        getElementById: id => id === 'sheet' ? sheet : total,
+        getElementById: id => id === 'sheet' ? sheet : deleteDialog[id] || total,
         createElement: tag => element(tag === 'jo-line' ? new JoLine() : new HTMLElement(), tag.toUpperCase()),
         addEventListener: () => {}
     };
@@ -127,14 +128,25 @@ test('deletion confirms, removes only the selected sheet and clears an active sh
     new_sheet();
     edit(page, 'B 20');
     const second = list_shortsaves().find(entry => entry.active).id;
-    window.confirm = () => false;
+    const dialog = document.getElementById('delete-sheet-dialog');
+    const description = document.getElementById('delete-sheet-description');
     delete_shortsave(first);
+    assert.ok(dialog.open);
+    assert.match(description.textContent, /A 10/);
     assert.strictEqual(load_store().length, 2);
-    window.confirm = () => true;
+    dialog.close('cancel');
+    assert.ok(!dialog.open);
+    assert.strictEqual(load_store().length, 2);
     delete_shortsave(first);
+    dialog.close('delete');
+    assert.ok(!dialog.open);
     assert.deepStrictEqual(load_store().map(entry => entry.id), [second]);
     assert.deepStrictEqual(page.texts(), ['B 20']);
     delete_shortsave(second);
+    dialog.close(); // Escape leaves the reset return value in place.
+    assert.deepStrictEqual(load_store().map(entry => entry.id), [second]);
+    delete_shortsave(second);
+    dialog.close('delete');
     assert.deepStrictEqual(page.texts(), ['']);
     page.sheet.update_total();
     assert.deepStrictEqual(load_store(), []);

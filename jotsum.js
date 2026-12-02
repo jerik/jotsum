@@ -757,11 +757,21 @@ function init_sheet_files() {
     });
 }
 
-function delete_shortsave(id) {
-    const store = load_store();
-    if (!store.some(entry => entry.id === id) || !window.confirm('Delete this sheet?')) return;
-    if (active_shortsave_id === id) new_sheet();
-    save_store([], id);
+function delete_shortsave(id, on_close) {
+    const entry = load_store().find(entry => entry.id === id);
+    const dialog = ui_element('delete-sheet-dialog');
+    if (!entry || !dialog || dialog.onclose) return;
+    ui_element('delete-sheet-description').textContent = `Delete “${sheet_name(entry.lines)}”?`;
+    dialog.returnValue = '';
+    dialog.onclose = () => {
+        dialog.onclose = null;
+        if (dialog.returnValue === 'delete' && load_store().some(entry => entry.id === id)) {
+            if (active_shortsave_id === id) new_sheet();
+            save_store([], id);
+        }
+        if (on_close) on_close();
+    };
+    dialog.showModal();
 }
 
 function clear_text_url() {
@@ -1569,7 +1579,7 @@ function set_total_position(top) {
     const had_focus = document.activeElement === button;
     document.body.classList.toggle('total-top', top);
     const total = ui_element('total');
-    const total_container = ui_element(top ? 'top-total-copy' : 'total-row');
+    const total_container = ui_element(top ? 'top-total-copy' : 'bottom-total-copy');
     if (total && total_container) {
         if (total.parentElement !== total_container) total_container.appendChild(total);
         if (total.classList.contains('is-placeholder')) {
@@ -1849,6 +1859,7 @@ function init_header_menu() {
     });
 }
 
+let copy_message;
 async function copy_total() {
     const total = ui_element('total');
     if (total.classList.contains('is-placeholder')) {
@@ -1862,18 +1873,22 @@ async function copy_total() {
         show_message({ tone: 'error', text: 'Could not copy the total.' });
         return;
     }
-    show_message({ tone: 'success', text: `Total copied: ${value}` });
+    const text = `Total copied: ${value}`;
+    if (copy_message && copy_message.text !== text) copy_message.dismiss();
+    copy_message = show_message({ tone: 'success', text, timeout: 1500 });
 }
 
 function init_total_display() {
     const row = ui_element('total-row');
     const pill = ui_element('total-pill');
     const top_copy = ui_element('top-total-copy');
+    const bottom_copy = ui_element('bottom-total-copy');
     const messages = ui_element('messages');
-    if (!row || !pill || !top_copy || !messages) return;
+    if (!row || !pill || !top_copy || !bottom_copy || !messages) return;
 
     pill.addEventListener('click', copy_total);
     top_copy.addEventListener('click', copy_total);
+    bottom_copy.addEventListener('click', copy_total);
     // The fixed row sits outside the sheet grid. Mirror its result track width.
     const top_sizer = ui_element('top-total-sizer');
     const content = ui_element('content');
@@ -1907,7 +1922,7 @@ function init_total_display() {
 }
 
 function handle_header_keys(event) {
-    if (event.isComposing) return;
+    if (event.isComposing || ui_element('delete-sheet-dialog')?.open) return;
     if (event.key === 'F1' || event.key === 'F2' || (event.ctrlKey && !event.altKey && !event.metaKey && (event.key === '/' || event.key === '?'))) {
         event.preventDefault();
         open_help_dialog(event.key === 'F1' ? 'quick-help-dialog' : 'shortcuts-dialog');
@@ -1978,13 +1993,18 @@ function delete_from_sidebar(id) {
     const list = ui_element('shortsave-list');
     const ids = list_shortsaves().map(entry => entry.id);
     const index = ids.indexOf(id);
-    delete_shortsave(id);
-    render_shortsave_list();
-    if (!list || list_shortsaves().some(entry => entry.id === id)) return;
-    // The focused button is gone: move on to the neighbouring entry.
-    const remaining = list.querySelectorAll('.shortsave-open');
-    const target = remaining[Math.min(index, remaining.length - 1)] || ui_element('sidebar-title');
-    if (target) target.focus();
+    delete_shortsave(id, () => {
+        render_shortsave_list();
+        if (!list) return;
+        const remaining = Array.from(list.querySelectorAll('.shortsave-open'));
+        const target = remaining.find(entry => entry.getAttribute('data-id') === id) ||
+            remaining[Math.min(index, remaining.length - 1)];
+        if (target) set_roving_entry(target);
+        const focus_target = is_wide_layout() || is_drawer_open()
+            ? target || ui_element('sidebar-title')
+            : ui_element('drawer-toggle');
+        if (focus_target) focus_target.focus();
+    });
 }
 
 function new_sheet_from_header() {

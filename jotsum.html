@@ -42,6 +42,7 @@
         --danger: #b42332;
         --warning: #795b19;
         --info: #315f88;
+        --definition: #315f88;
         --success: var(--accent);
         --error: var(--danger);
         --notice: #eeece6;
@@ -66,6 +67,7 @@
           --danger: #f09aa2;
           --warning: #d6bd83;
           --info: #a0bdd8;
+          --definition: #b1d5ff;
           --success: var(--accent);
         --error: var(--danger);
           --notice: #33332f;
@@ -161,7 +163,7 @@
 	  }
 
       /* Typo & Zeilen */
-      jo-line, jo-sum, jo-total {
+      jo-line, jo-sum, jo-total, .total-label {
         font-size: 18px;
         line-height: 21px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -223,7 +225,7 @@
 	  jo-line.is-definition,
 	  jo-sum.is-definition:not(.is-error) {
 	    font-style: italic;
-	    color: var(--info);
+	    color: var(--definition);
 	  }
 	  jo-line.is-separator,
 	  jo-line.is-separator + jo-sum {
@@ -473,6 +475,8 @@
       dialog p { margin: 4px 0 8px; }
       dialog h2 { margin: 0 0 12px; font-size: 18px; }
       dialog h3 { font-size: 15px; margin: 0 0 2px; }
+      .delete-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+      .btn-danger { color: var(--danger); border-color: var(--danger); }
       .help-topic { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
       .help-topic pre { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
       .help-topic .btn { flex: none; }
@@ -497,11 +501,12 @@
       .total-row {
         margin-top: var(--total-gap);
         border-top: 1px solid var(--border);
+        padding-block: var(--top-total-inset) calc(var(--top-total-inset) + 1px);
       }
       .total-label {
         grid-column: 1;
         align-self: center;
-        padding-left: var(--line-padding);
+        font-weight: normal;
       }
       #total-position {
         grid-column: 3;
@@ -547,14 +552,15 @@
         cursor: pointer;
       }
       .total-copy .is-placeholder { color: var(--muted); }
-      #top-total-copy {
+      #top-total-copy, #bottom-total-copy {
         grid-column: 2;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         border: 0; background: transparent;
         min-width: 0; padding: 0;
       }
-      #top-total-copy > jo-total { grid-column: 1; }
+      #bottom-total-copy { grid-template-columns: subgrid; }
+      .total-copy > jo-total { grid-column: 1; }
       .pill-position { bottom: var(--pill-bottom); pointer-events: none; }
       .pill-dock { display: flex; justify-content: flex-end; }
       #total-pill {
@@ -583,7 +589,7 @@
       body.total-top .content {
         padding-top: var(--top-total-space);
         /* Preserve the page height when the inline row is removed. */
-        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--sheet-start-gap) + var(--total-h) + 1px - var(--top-total-space));
+        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--sheet-start-gap) + 1px);
       }
       body.total-top jo-sheet { margin-top: var(--total-gap); }
       html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-bar-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }
@@ -642,7 +648,7 @@
         </jo-sheet>
         <div id="total-row" class="total-row">
           <span class="total-label">Total</span>
-          <jo-total id="total"></jo-total>
+          <button type="button" id="bottom-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"><jo-total id="total"></jo-total></button>
           <button type="button" id="total-position" class="header-button" aria-label="Move total to top" title="Move total to top"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
         <div class="pill-position">
@@ -652,6 +658,14 @@
         </div>
       </main>
     </div>
+    <dialog id="delete-sheet-dialog" aria-labelledby="delete-sheet-title" aria-describedby="delete-sheet-description">
+      <h2 id="delete-sheet-title">Delete sheet?</h2>
+      <p id="delete-sheet-description"></p>
+      <form method="dialog" class="delete-dialog-actions">
+        <button class="btn" value="cancel" autofocus>Cancel</button>
+        <button class="btn btn-danger" value="delete">Delete</button>
+      </form>
+    </dialog>
     <dialog id="quick-help-dialog" aria-labelledby="help-title"><h2 id="help-title">Quick help</h2><section class="help-topic"><div><h3>Operators</h3><p>+ - * / and parentheses.</p><pre># quickhelp operators
 (18 + 4) * 2 / 4 - 1</pre></div><button type="button" class="btn" data-example="0">Try it</button></section><section class="help-topic"><div><h3>Headings</h3><p>A line starting with # is a heading and does not count.</p><pre># quickhelp headings
 # Shopping

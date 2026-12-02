@@ -13,7 +13,6 @@ function storage(area) {
 }
 const listeners = {};
 window.addEventListener = (name, listener) => { listeners[name] = listener; };
-window.confirm = () => true;
 
 // Same minimal DOM as shortsave.test.js: only what the sheet and page load use.
 function element(node, tagName) {

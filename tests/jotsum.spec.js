@@ -31,6 +31,55 @@ test('Alt+C copies the displayed total', async ({ page, context }) => {
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('20');
 });
 
+test('the bottom total value copies by click, Enter and Space', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('12\n8'));
+  const row = page.locator('#total-row');
+  const copy = row.getByRole('button', { name: 'Copy total' });
+  await expect(row.getByRole('button')).toHaveCount(2);
+  await expect(copy).toHaveCSS('cursor', 'pointer');
+  await row.locator('#total').click();
+  await expect(page.getByText('Total copied: 20', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('20');
+
+  await row.locator('#total-position').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS('outline-style', 'solid');
+  for (const key of ['Enter', 'Space']) {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await page.keyboard.press(key);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('20');
+  }
+});
+
+test('the delete sheet dialog keeps a sheet on Cancel or Escape and deletes on confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('# Groceries\n20'));
+  await page.getByRole('button', { name: 'Saved sheets (1)' }).click();
+  const entry = page.getByRole('button', { name: 'Groceries, total 20', exact: true });
+  const remove = page.getByRole('button', { name: 'Delete “Groceries”', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Delete sheet?' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  for (const dismiss of [() => cancel.click(), () => page.keyboard.press('Escape')]) {
+    await remove.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Groceries');
+    await expect(cancel).toBeFocused();
+    await dismiss();
+    await expect(dialog).toBeHidden();
+    await expect(entry).toBeFocused();
+  }
+  await entry.press('Delete');
+  await expect(cancel).toBeFocused();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(entry).toHaveCount(0);
+  await expect(page.locator('#sidebar-title')).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Saved sheets (0)' })).toBeVisible();
+});
+
 test('Alt+C reports that an empty sheet has no total to copy', async ({ page }) => {
   await expect(page.locator('#total')).toHaveClass(/is-placeholder/);
 
@@ -123,15 +172,16 @@ test('a variable defined on one line is usable on a later line', async ({ page }
   const secondSum = secondLine.locator('xpath=following-sibling::jo-sum[1]');
   await expect(secondSum).toHaveText('1020');
   await expect(defSum).toHaveCSS('font-style', 'italic');
-  const [definitionColour, errorColour] = await page.evaluate(() => {
+  const resolveColours = () => page.evaluate(() => {
     const probe = document.body.appendChild(document.createElement('span'));
-    const colours = ['--info', '--error'].map(token => {
+    const colours = ['--definition', '--error'].map(token => {
       probe.style.color = `var(${token})`;
       return getComputedStyle(probe).color;
     });
     probe.remove();
     return colours;
   });
+  const [definitionColour, errorColour] = await resolveColours();
   await expect(defLine).toHaveCSS('color', definitionColour);
   await expect(defSum).toHaveCSS('color', definitionColour);
   await expect(secondSum).not.toHaveCSS('color', definitionColour);
@@ -143,6 +193,11 @@ test('a variable defined on one line is usable on a later line', async ({ page }
   await expect(brokenSum).toHaveText('?');
   await expect(brokenSum).toHaveCSS('font-style', 'normal');
   await expect(brokenSum).toHaveCSS('color', errorColour);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const [darkDefinitionColour, darkErrorColour] = await resolveColours();
+  await expect(defLine).toHaveCSS('color', darkDefinitionColour);
+  await expect(defSum).toHaveCSS('color', darkDefinitionColour);
+  await expect(brokenSum).toHaveCSS('color', darkErrorColour);
   await expect(page.locator('#total')).toHaveText('1020');
 });
 
@@ -496,6 +551,46 @@ test('total aligns with the sheet at every layout width and position', async ({ 
         expect(Math.abs(edges.sheet.left - sidebarWidth - (edges.width - edges.sheet.right))).toBeLessThanOrEqual(1);
       }
     }
+  }
+});
+
+test('the total rows mirror separator spacing and use sheet typography', async ({ page }) => {
+  await page.goto('/jotsum.html?text=' + encodeURIComponent('12\n8'));
+  const measure = top => page.evaluate(top => {
+    const row = document.querySelector(top ? '.top-total' : '#total-row');
+    const rect = row.getBoundingClientRect();
+    const style = getComputedStyle(row);
+    const separator = top
+      ? rect.bottom - parseFloat(style.borderBottomWidth)
+      : rect.top + parseFloat(style.borderTopWidth);
+    const gap = selector => {
+      const box = row.querySelector(selector).getBoundingClientRect();
+      return top ? separator - box.bottom : box.top - separator;
+    };
+    const label = getComputedStyle(row.querySelector('.total-label'));
+    const line = getComputedStyle(document.querySelector('jo-line'));
+    return {
+      gaps: [gap('#total'), gap('#total-position')],
+      inset: parseFloat(style.getPropertyValue('--top-total-inset')),
+      labelFamily: label.fontFamily,
+      labelSize: label.fontSize,
+      labelWeight: label.fontWeight,
+      lineFamily: line.fontFamily,
+      lineSize: line.fontSize
+    };
+  }, top);
+
+  const bottom = await measure(false);
+  await page.getByRole('button', { name: 'Move total to top' }).click();
+  const top = await measure(true);
+  for (const [index, topGap] of top.gaps.entries()) {
+    expect(Math.abs(topGap - top.inset)).toBeLessThanOrEqual(1);
+    expect(Math.abs(bottom.gaps[index] - topGap)).toBeLessThanOrEqual(1);
+  }
+  for (const row of [bottom, top]) {
+    expect(row.labelFamily).toBe(row.lineFamily);
+    expect(row.labelSize).toBe(row.lineSize);
+    expect(row.labelWeight).toBe('400');
   }
 });
 
