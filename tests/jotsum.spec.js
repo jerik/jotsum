@@ -195,6 +195,7 @@ test('a variable defined on one line is usable on a later line', async ({ page }
   await expect(brokenSum).toHaveCSS('color', errorColour);
   await page.emulateMedia({ colorScheme: 'dark' });
   const [darkDefinitionColour, darkErrorColour] = await resolveColours();
+  expect(darkDefinitionColour).not.toBe(definitionColour);
   await expect(defLine).toHaveCSS('color', darkDefinitionColour);
   await expect(defSum).toHaveCSS('color', darkDefinitionColour);
   await expect(brokenSum).toHaveCSS('color', darkErrorColour);
