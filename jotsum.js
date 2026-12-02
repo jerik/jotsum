@@ -4,6 +4,8 @@ const preview_objective = typeof window !== 'undefined' && window.location &&
 // Escape branch separators and dots so arbitrary branch names stay distinct.
 const storage_namespace = preview_objective ? `jotsum.preview.${encodeURIComponent(preview_objective[1]).replace(/\./g, '%2E')}.` : 'jotsum.';
 const SHEET_STORAGE_KEY = storage_namespace + 'sheet';
+// Shown instead of the example total where the hint line is not beside it.
+const TOTAL_PLACEHOLDER = '—';
 const STORE_STORAGE_KEY = storage_namespace + 'sheets';
 const DECIMALS_STORAGE_KEY = storage_namespace + 'decimals';
 let decimals_mode = '2';
@@ -876,17 +878,17 @@ class JoSheet extends HTMLElement {
         if (hint_only) {
             const hint = lines[0].getAttribute('data-placeholder-sum');
             total_element.setAttribute('data-placeholder-sum', hint);
-            total_element.textContent = total_element.parentElement?.id === 'top-total-copy' ? '—' : hint;
+            total_element.textContent = total_element.parentElement?.id === 'top-total-copy' ? TOTAL_PLACEHOLDER : hint;
             total_element.classList.add('is-placeholder');
         } else {
             total_element.textContent = this.round(total);
             total_element.classList.remove('is-placeholder');
         }
         const top_sizer = ui_element('top-total-sizer');
-        if (top_sizer) top_sizer.textContent = hint_only ? '—' : total_element.textContent;
+        if (top_sizer) top_sizer.textContent = hint_only ? TOTAL_PLACEHOLDER : total_element.textContent;
         const pill_value = ui_element('total-pill-value');
         if (pill_value) {
-            pill_value.textContent = hint_only ? '—' : total_element.textContent;
+            pill_value.textContent = hint_only ? TOTAL_PLACEHOLDER : total_element.textContent;
             pill_value.classList.toggle('is-placeholder', hint_only);
         }
         update_header_sheet_name();
@@ -1571,7 +1573,10 @@ function sync_top_total_width() {
     const content = ui_element('content');
     if (!top_sizer || !content) return;
     const width = top_sizer.getBoundingClientRect().width;
-    if (width > 0) content.style.setProperty('--total-result-width', `${width}px`);
+    const value = `${width}px`;
+    if (width > 0 && content.style.getPropertyValue('--total-result-width') !== value) {
+        content.style.setProperty('--total-result-width', value);
+    }
 }
 
 function set_total_position(top) {
@@ -1583,7 +1588,7 @@ function set_total_position(top) {
     if (total && total_container) {
         if (total.parentElement !== total_container) total_container.appendChild(total);
         if (total.classList.contains('is-placeholder')) {
-            total.textContent = top ? '—' : total.getAttribute('data-placeholder-sum');
+            total.textContent = top ? TOTAL_PLACEHOLDER : total.getAttribute('data-placeholder-sum');
         }
     }
     if (button) {
@@ -1881,14 +1886,12 @@ async function copy_total() {
 function init_total_display() {
     const row = ui_element('total-row');
     const pill = ui_element('total-pill');
-    const top_copy = ui_element('top-total-copy');
-    const bottom_copy = ui_element('bottom-total-copy');
     const messages = ui_element('messages');
-    if (!row || !pill || !top_copy || !bottom_copy || !messages) return;
+    if (!row || !pill || !messages) return;
 
-    pill.addEventListener('click', copy_total);
-    top_copy.addEventListener('click', copy_total);
-    bottom_copy.addEventListener('click', copy_total);
+    for (const id of ['total-pill', 'top-total-copy', 'bottom-total-copy']) {
+        ui_element(id)?.addEventListener('click', copy_total);
+    }
     // The fixed row sits outside the sheet grid. Mirror its result track width.
     const top_sizer = ui_element('top-total-sizer');
     const content = ui_element('content');
@@ -1903,6 +1906,11 @@ function init_total_display() {
     // needs to sit above the inline total at the current scroll position.
     let lift = 0;
     const position_messages = () => {
+        // Nothing to lift without messages; skip the layout reads on scroll.
+        if (!messages.firstElementChild) {
+            if (lift) { lift = 0; messages.style.setProperty('--message-lift', '0px'); }
+            return;
+        }
         const stack = messages.getBoundingClientRect();
         const total = row.getBoundingClientRect();
         const bottom = stack.bottom + lift;
