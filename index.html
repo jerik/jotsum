@@ -14,8 +14,19 @@
       :root {
         color-scheme: light dark;
         --header-h: 40px;
-        --total-h: 44px;
+        --header-bar-h: var(--header-h); /* .wrap is fixed at 40px below */
+        --total-h: 36px;
+        --total-gap: 4px;
+        --top-total-inset: 5px;
+        --top-total-space: calc(var(--total-h) + 2 * var(--top-total-inset) + 1px);
+        --sheet-start-gap: 20px;
+        --line-padding: 7px;
         --side-w: 260px;
+        --sheet-w: 760px;
+        --sheet-left-gutter: max(16px, env(safe-area-inset-left));
+        --sheet-right-gutter: max(16px, env(safe-area-inset-right));
+        --pill-bottom: max(16px, env(safe-area-inset-bottom));
+        --pill-h: 34px;
         --background: #f5f6f7;
         --surface: #ffffff;
         --line: #eff1f3;
@@ -31,6 +42,7 @@
         --danger: #b42332;
         --warning: #795b19;
         --info: #315f88;
+        --definition: #315f88;
         --success: var(--accent);
         --error: var(--danger);
         --notice: #eeece6;
@@ -55,6 +67,7 @@
           --danger: #f09aa2;
           --warning: #d6bd83;
           --info: #a0bdd8;
+          --definition: #b1d5ff;
           --success: var(--accent);
         --error: var(--danger);
           --notice: #33332f;
@@ -63,6 +76,7 @@
         }
       }
       body {
+        --sheet-offset: 0px;
         margin: 0;
         background: var(--background); color: var(--text);
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
@@ -70,6 +84,7 @@
       html {
         /* Fokussierte Zeilen nicht unter den Sticky-Header scrollen */
         scroll-padding-top: calc(var(--header-h) + env(safe-area-inset-top) + 8px);
+        scroll-padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px);
       }
 
       a { color: var(--accent); }
@@ -85,9 +100,7 @@
         padding-top: env(safe-area-inset-top);
       }
       .wrap {
-        max-width: 1040px; margin: 0 auto;
-        padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-        min-height: 44px;
+        min-height: var(--header-bar-h);
         display: flex; align-items: center; gap: 12px;
       }
       .brand { font: 600 18px/1.2 inherit; margin: 0; }
@@ -132,7 +145,7 @@
 	    column-gap: 12px;
 	  
 	    min-width: 0;
-	    margin: 20px 0 0;
+	    margin: var(--sheet-start-gap) 0 0;
 	  }
 	  jo-lastline { margin-top: 0; }
 	  
@@ -144,17 +157,17 @@
 	  
 	  /* Mobile: Summe etwas schmaler, damit’s immer passt */
 	  @media (max-width: 600px) {
-	    .wrap { padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); }
 	    jo-sheet, jo-lastline {
 	  	column-gap: 8px;
 	    }
 	  }
 
       /* Typo & Zeilen */
-      jo-line, jo-sum, jo-total {
+      jo-line, jo-sum, jo-total, .total-label {
         font-size: 18px;
+        line-height: 21px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-        padding: 7px;
+        padding: var(--line-padding);
       }
 
       jo-line {
@@ -164,14 +177,12 @@
         border-bottom: 1px solid var(--surface); /* weiße Trennlinie zwischen Zeilen */
         text-align: left;
       }
-      jo-sum {
+      jo-sum, jo-total {
         background: var(--surface);
         border-bottom: 1px solid var(--surface); /* gleiche Trennlinie rechts */
         text-align: right;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
-      }
-      jo-sum, jo-total {
         min-width: 0;
         overflow-x: auto;
         display: flex;
@@ -182,12 +193,8 @@
         border-top: 1px solid var(--border); /* dein Abschlussstrich */
       }
       jo-total {
-        background: var(--surface);
-        text-align: right;
+        align-items: center;
         font-weight: bold;
-        border-top: 1px solid var(--border); /* passend zum Spacer */
-        white-space: nowrap;
-        font-variant-numeric: tabular-nums;
       }
 
 	  /* Aktive Zeile: sehr dezentes Highlight + schmale Akzentleiste links */
@@ -206,6 +213,7 @@
 
 	  jo-line.is-heading {
 	    font-size: 1.2em;
+	    line-height: normal;
 	    font-weight: bold;
 	  }
 
@@ -214,13 +222,14 @@
 	  jo-sum.is-muted {
 	    color: var(--muted); /* gedimmt, passend zum Footer */
 	  }
-	  jo-line.is-definition {
+	  jo-line.is-definition,
+	  jo-sum.is-definition:not(.is-error) {
 	    font-style: italic;
-	    color: var(--muted);
+	    color: var(--definition);
 	  }
 	  jo-line.is-separator,
 	  jo-line.is-separator + jo-sum {
-	    border-top: 1px solid var(--border); /* feine Trennlinie, wie bei jo-spacer/jo-total */
+	    border-top: 1px solid var(--border); /* feine Trennlinie */
 	  }
 	  jo-line.is-separator + jo-sum {
 	    font-weight: bold;
@@ -239,7 +248,6 @@
 	  jo-sum.is-placeholder,
 	  jo-total.is-placeholder {
 	    color: var(--muted);
-	    font-weight: normal;
 	  }
 
 	  /* Fehlerhafte Zeilen: roter Akzentstreifen links, analog zur aktiven Zeile.
@@ -265,7 +273,6 @@
 
       /* Mobile */
       @media (max-width: 600px) {
-		.wrap { padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); gap: 8px; }
 		.brand { font-size: 16px; }            /* vorher 18px */
 		.btn { padding: 5px 8px; font-size: 13px; }
 
@@ -273,21 +280,23 @@
 
       /* Layout: Seitenleiste + Blatt */
       .layout { display: block; }
+      .wrap, .content, .pill-dock {
+        width: min(var(--sheet-w), calc(100% - var(--sheet-left-gutter) - var(--sheet-right-gutter)));
+        margin-inline: auto;
+      }
+      .content, .top-total {
+        column-gap: 12px;
+      }
       .content {
         display: grid;
-        /* Intrinsic results, capped at 45%; both child grids use these tracks. */
-        grid-template-columns: minmax(0, 1fr) fit-content(45%);
-        column-gap: 12px;
+        /* Share the result track and reserve a separate track for the arrow. */
+        grid-template-columns: minmax(0, 1fr) fit-content(45%) 24px;
         min-width: 0;
-        width: 100%;
-        max-width: 1072px;
-        box-sizing: border-box;
-        margin: 0 auto;
-        padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px);
       }
       .content > footer { grid-column: 1 / -1; }
       @media (max-width: 600px) {
-        .content { column-gap: 8px; }
+        .content, .top-total { column-gap: 8px; }
       }
 
       .sidebar {
@@ -354,7 +363,6 @@
       .drawer-backdrop { display: none; }
 
       /* Saved sheets are a drawer at every window width. */
-      .content { padding-left: max(16px, env(safe-area-inset-left)); }
       .sidebar {
         position: fixed; z-index: 20; left: 0;
         top: calc(var(--header-h) + env(safe-area-inset-top));
@@ -387,7 +395,7 @@
 
       #messages {
         position: fixed; z-index: 10; left: 50%; transform: translateX(-50%);
-        bottom: max(16px, env(safe-area-inset-bottom));
+        bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--message-lift, 0px));
         width: min(36rem, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
         max-width: 36rem; display: flex; flex-direction: column; gap: 8px;
         pointer-events: none;
@@ -450,19 +458,9 @@
       .wrap { min-height: 40px; height: 40px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; gap: 8px; }
       .header-button { height: 36px; min-width: 36px; padding: 0 6px; }
       .current-sheet-name { flex: 1; }
-      .content { padding-bottom: calc(var(--total-h) + env(safe-area-inset-bottom) + 20px); }
-      html { scroll-padding-bottom: calc(var(--total-h) + env(safe-area-inset-bottom) + 20px); }
-      .total-bar {
-        position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
-        display: flex; align-items: center; gap: 16px;
-        box-sizing: border-box; height: calc(var(--total-h) + env(safe-area-inset-bottom));
-        padding: 8px max(16px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-        background: var(--surface); border-top: 1px solid var(--border);
-      }
-      .total-bar jo-total { flex: 1; border: 0; font-size: 18px; }
-      #messages { z-index: 40; bottom: calc(var(--total-h) + env(safe-area-inset-bottom) + 16px); }
+      #messages { z-index: 40; }
       .sidebar footer { margin: 16px auto; }
-      jo-sum { min-width: 10ch; }
+      jo-sum, jo-total { min-width: 10ch; }
       .breadcrumb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .breadcrumb-brand { color: var(--muted); font-weight: normal; }
       #drawer-toggle { position: relative; margin-right: 6px; }
@@ -474,9 +472,11 @@
       dialog { box-sizing: border-box; width: min(540px, calc(100% - 32px)); max-height: 85dvh; overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
       dialog::backdrop { background: var(--backdrop); }
       dialog h3 { margin-bottom: 4px; }
-      dialog p { margin: 4px 0 8px; }
+      dialog p { margin: 4px 0 8px; overflow-wrap: anywhere; }
       dialog h2 { margin: 0 0 12px; font-size: 18px; }
       dialog h3 { font-size: 15px; margin: 0 0 2px; }
+      .delete-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+      .btn-danger { color: var(--danger); border-color: var(--danger); }
       .help-topic { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
       .help-topic pre { margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
       .help-topic .btn { flex: none; }
@@ -484,38 +484,118 @@
       #shortcut-list ul { margin: 4px 0 0; padding-inline-start: 20px; font-size: 13px; line-height: 1.8; }
       #shortcut-list kbd { color: var(--muted); white-space: nowrap; }
       .help-note { font-size: 12px; color: var(--muted); }
-      .total-bar { padding-left: max(16px, calc((100% - 1040px) / 2)); padding-right: max(16px, calc((100% - 1040px) / 2)); }
       @media (min-width: 700px) {
-        body.sidebar-pinned { overflow: auto; }
+        body.sidebar-pinned { --sheet-offset: var(--side-w); overflow: auto; }
         body.sidebar-pinned .sidebar { width: var(--side-w); transform: none; visibility: visible; box-shadow: none; }
-        body.sidebar-pinned .layout { margin-left: var(--side-w); }
-        body.sidebar-pinned .total-bar { left: var(--side-w); }
         body.sidebar-pinned .drawer-backdrop { display: none; }
       }
-      /* Header and total use the same gutters as the sheet. */
-      .wrap { max-width: none; padding-left: 16px; padding-right: 16px; }
-      .total-bar { display: block; padding: 0 0 env(safe-area-inset-bottom); }
-      .total-inner {
-        position: relative; display: flex; align-items: center; height: var(--total-h);
-        box-sizing: border-box; width: 100%; max-width: 1072px; margin: 0 auto;
-        padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+      .site-header { padding-left: var(--sheet-offset); }
+      .layout { margin-left: var(--sheet-offset); }
+
+      .total-row, .top-total-inner {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: subgrid;
       }
-      .total-inner jo-total { margin-left: auto; padding: 7px; }
-      #total-position { position: absolute; right: 0; width: 16px; min-width: 16px; padding: 0; color: var(--muted); }
+      .total-row, .top-total-inner { min-height: var(--total-h); }
+      .total-row {
+        margin-top: var(--total-gap);
+        border-top: 1px solid var(--border);
+        padding-block: var(--top-total-inset) calc(var(--top-total-inset) + 1px);
+      }
+      .total-label {
+        grid-column: 1;
+        align-self: center;
+        font-weight: normal;
+      }
+      #total-position {
+        grid-column: 3;
+        align-self: center;
+        width: 100%; min-width: 0; padding: 0;
+        color: var(--muted);
+      }
       #total-position svg { width: 14px; height: 14px; transition: transform .2s ease; }
       body.total-top #total-position svg { transform: rotate(180deg); }
-      /* The toggle's icon, not its button, lines up with the sidebar title. */
-      #drawer-toggle { margin-left: -8px; }
-      .sidebar-heading { height: var(--total-h); box-sizing: border-box; }
+      .top-total {
+        display: none;
+        position: fixed;
+        /* Start under the header's border so fractional zoom cannot open a gap. */
+        top: calc(var(--header-bar-h) + env(safe-area-inset-top));
+        left: var(--sheet-offset); right: 0;
+        width: min(var(--sheet-w), calc(100% - var(--sheet-offset) - var(--sheet-left-gutter) - var(--sheet-right-gutter)));
+        margin-inline: auto;
+        grid-template-columns: minmax(0, 1fr) var(--total-result-width, 0px) 24px;
+        padding-block: calc(var(--top-total-inset) + 1px) var(--top-total-inset);
+        z-index: 10;
+        background: var(--background);
+        border-bottom: 1px solid var(--border);
+      }
+      .top-total-inner > * { grid-row: 1; }
+      #top-total-sizer {
+        display: none;
+        visibility: hidden;
+        height: 0;
+        padding-block: 0;
+        border: 0;
+      }
+      body.total-top #top-total-sizer { display: flex; }
+      .pill-position {
+        position: fixed;
+        left: var(--sheet-offset); right: 0;
+        z-index: 10;
+      }
+      .total-copy {
+        color: var(--text);
+        font: inherit;
+        font-weight: bold;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+      }
+      .total-copy .is-placeholder { color: var(--muted); }
+      #top-total-copy, #bottom-total-copy {
+        grid-column: 2;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        border: 0; background: transparent;
+        min-width: 0; padding: 0;
+      }
+      #bottom-total-copy { grid-template-columns: subgrid; }
+      .total-copy > jo-total { grid-column: 1; }
+      .pill-position { bottom: var(--pill-bottom); pointer-events: none; }
+      .pill-dock { display: flex; justify-content: flex-end; }
+      #total-pill {
+        height: var(--pill-h);
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface);
+        box-shadow: 0 2px 8px var(--shadow);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .2s ease, visibility 0s linear .2s;
+      }
+      #total-pill.is-visible {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transition-delay: 0s;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #total-pill { transition: none; }
+      }
+      .sidebar-heading { height: 44px; box-sizing: border-box; }
       .sidebar-heading .sidebar-title { padding: 0 0 0 16px; margin-right: auto; }
       .sidebar-heading .icon-btn { width: 36px; height: 36px; }
-      body.total-top .content { padding-top: calc(var(--total-h) + 8px); padding-bottom: 20px; }
-      html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-h) + var(--total-h) + env(safe-area-inset-top) + 8px); }
-      body.total-top .total-bar {
-        top: calc(var(--header-h) + env(safe-area-inset-top)); bottom: auto;
-        height: var(--total-h); padding: 0; border-top: 0; border-bottom: 1px solid var(--border);
+      body.total-top .content {
+        padding-top: var(--top-total-space);
+        /* Preserve the page height when the inline row is removed. */
+        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--sheet-start-gap) + 1px);
       }
-      body.total-top #messages { bottom: calc(16px + env(safe-area-inset-bottom)); }
+      body.total-top jo-sheet { margin-top: var(--total-gap); }
+      html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-bar-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }
+      body.total-top .top-total { display: grid; }
+      body.total-top .total-row, body.total-top .pill-position { display: none; }
+      body.total-top #messages { bottom: calc(var(--pill-bottom) + var(--message-lift, 0px)); }
     </style>
 <script type="text/javascript" charset="utf-8">
 // Resolve once per page so every storage path, including backups, stays isolated.
@@ -1277,11 +1357,21 @@ function init_sheet_files() {
     });
 }
 
-function delete_shortsave(id) {
-    const store = load_store();
-    if (!store.some(entry => entry.id === id) || !window.confirm('Delete this sheet?')) return;
-    if (active_shortsave_id === id) new_sheet();
-    save_store([], id);
+function delete_shortsave(id, on_close) {
+    const entry = load_store().find(entry => entry.id === id);
+    const dialog = ui_element('delete-sheet-dialog');
+    if (!entry || !dialog || dialog.onclose) return;
+    ui_element('delete-sheet-description').textContent = `Delete “${sheet_name(entry.lines)}”?`;
+    dialog.returnValue = '';
+    dialog.onclose = () => {
+        dialog.onclose = null;
+        if (dialog.returnValue === 'delete' && load_store().some(entry => entry.id === id)) {
+            if (active_shortsave_id === id) new_sheet();
+            save_store([], id);
+        }
+        if (on_close) on_close();
+    };
+    dialog.showModal();
 }
 
 function clear_text_url() {
@@ -1366,7 +1456,12 @@ class JoSheet extends HTMLElement {
                     sumElement.classList.remove('is-placeholder');
                 }
 
-                if (type === 'definition' || type === 'separator') {
+                if (type === 'definition') {
+                    sumElement.classList.add('is-definition');
+                } else {
+                    sumElement.classList.remove('is-definition');
+                }
+                if (type === 'separator') {
                     sumElement.classList.add('is-muted');
                 } else {
                     sumElement.classList.remove('is-muted');
@@ -1379,11 +1474,20 @@ class JoSheet extends HTMLElement {
         const hint_only = lines.length === 1 && lines[0].classList.contains('is-placeholder');
         const total_element = document.getElementById('total');
         if (hint_only) {
-            total_element.textContent = lines[0].getAttribute('data-placeholder-sum');
+            const hint = lines[0].getAttribute('data-placeholder-sum');
+            total_element.setAttribute('data-placeholder-sum', hint);
+            total_element.textContent = total_element.parentElement?.id === 'top-total-copy' ? '—' : hint;
             total_element.classList.add('is-placeholder');
         } else {
             total_element.textContent = this.round(total);
             total_element.classList.remove('is-placeholder');
+        }
+        const top_sizer = ui_element('top-total-sizer');
+        if (top_sizer) top_sizer.textContent = hint_only ? '—' : total_element.textContent;
+        const pill_value = ui_element('total-pill-value');
+        if (pill_value) {
+            pill_value.textContent = hint_only ? '—' : total_element.textContent;
+            pill_value.classList.toggle('is-placeholder', hint_only);
         }
         update_header_sheet_name();
         if (display_only === true || shared_preview) return;
@@ -2059,13 +2163,40 @@ function reset_sheet() {
 const SIDEBAR_STORAGE_KEY = storage_namespace + 'sidebar-pinned';
 let sidebar_pinned = false;
 const TOTAL_POSITION_STORAGE_KEY = storage_namespace + 'total-position';
+// The fixed top row sits outside the sheet grid, so it mirrors the result
+// track width measured on a hidden sizer. The sizer is display:none while the
+// total is at the bottom; a width of 0 would make the value jump for a frame.
+function sync_top_total_width() {
+    const top_sizer = ui_element('top-total-sizer');
+    const content = ui_element('content');
+    if (!top_sizer || !content) return;
+    const width = top_sizer.getBoundingClientRect().width;
+    if (width > 0) content.style.setProperty('--total-result-width', `${width}px`);
+}
+
 function set_total_position(top) {
-    document.body.classList.toggle('total-top', top);
     const button = ui_element('total-position');
+    const had_focus = document.activeElement === button;
+    document.body.classList.toggle('total-top', top);
+    const total = ui_element('total');
+    const total_container = ui_element(top ? 'top-total-copy' : 'bottom-total-copy');
+    if (total && total_container) {
+        if (total.parentElement !== total_container) total_container.appendChild(total);
+        if (total.classList.contains('is-placeholder')) {
+            total.textContent = top ? '—' : total.getAttribute('data-placeholder-sum');
+        }
+    }
     if (button) {
+        const container = ui_element(top ? 'top-total-inner' : 'total-row');
+        if (container && button.parentElement !== container) {
+            if (top) container.prepend(button);
+            else container.appendChild(button);
+            if (had_focus) button.focus({ preventScroll: true });
+        }
         button.setAttribute('aria-label', top ? 'Move total to bottom' : 'Move total to top');
         button.title = button.getAttribute('aria-label');
     }
+    if (top) sync_top_total_width();
 }
 function toggle_total_position() {
     const top = !document.body.classList.contains('total-top');
@@ -2328,6 +2459,7 @@ function init_header_menu() {
     });
 }
 
+let copy_message;
 async function copy_total() {
     const total = ui_element('total');
     if (total.classList.contains('is-placeholder')) {
@@ -2341,11 +2473,56 @@ async function copy_total() {
         show_message({ tone: 'error', text: 'Could not copy the total.' });
         return;
     }
-    show_message({ tone: 'success', text: `Total copied: ${value}` });
+    const text = `Total copied: ${value}`;
+    if (copy_message && copy_message.text !== text) copy_message.dismiss();
+    copy_message = show_message({ tone: 'success', text, timeout: 1500 });
+}
+
+function init_total_display() {
+    const row = ui_element('total-row');
+    const pill = ui_element('total-pill');
+    const top_copy = ui_element('top-total-copy');
+    const bottom_copy = ui_element('bottom-total-copy');
+    const messages = ui_element('messages');
+    if (!row || !pill || !top_copy || !bottom_copy || !messages) return;
+
+    pill.addEventListener('click', copy_total);
+    top_copy.addEventListener('click', copy_total);
+    bottom_copy.addEventListener('click', copy_total);
+    // The fixed row sits outside the sheet grid. Mirror its result track width.
+    const top_sizer = ui_element('top-total-sizer');
+    const content = ui_element('content');
+    if (top_sizer) {
+        new window.ResizeObserver(sync_top_total_width).observe(top_sizer, { box: 'border-box' });
+    }
+    new window.IntersectionObserver(([entry]) => {
+        pill.classList.toggle('is-visible', !entry.isIntersecting);
+    }).observe(row);
+
+    // Measure the message stack at its usual offset before deciding if it
+    // needs to sit above the inline total at the current scroll position.
+    let lift = 0;
+    const position_messages = () => {
+        const stack = messages.getBoundingClientRect();
+        const total = row.getBoundingClientRect();
+        const bottom = stack.bottom + lift;
+        const top = stack.top + lift;
+        const overlaps = total.height && stack.height && top < total.bottom + 8 && bottom > total.top - 8;
+        const next_lift = overlaps ? bottom - total.top + 8 : 0;
+        if (lift !== next_lift) {
+            lift = next_lift;
+            messages.style.setProperty('--message-lift', `${lift}px`);
+        }
+    };
+    const resize = new window.ResizeObserver(position_messages);
+    resize.observe(messages);
+    resize.observe(content);
+    window.addEventListener('resize', position_messages);
+    window.addEventListener('scroll', position_messages, { passive: true });
 }
 
 function handle_header_keys(event) {
-    if (event.isComposing) return;
+    if (event.isComposing || ui_element('delete-sheet-dialog')?.open) return;
     if (event.key === 'F1' || event.key === 'F2' || (event.ctrlKey && !event.altKey && !event.metaKey && (event.key === '/' || event.key === '?'))) {
         event.preventDefault();
         open_help_dialog(event.key === 'F1' ? 'quick-help-dialog' : 'shortcuts-dialog');
@@ -2416,13 +2593,18 @@ function delete_from_sidebar(id) {
     const list = ui_element('shortsave-list');
     const ids = list_shortsaves().map(entry => entry.id);
     const index = ids.indexOf(id);
-    delete_shortsave(id);
-    render_shortsave_list();
-    if (!list || list_shortsaves().some(entry => entry.id === id)) return;
-    // The focused button is gone: move on to the neighbouring entry.
-    const remaining = list.querySelectorAll('.shortsave-open');
-    const target = remaining[Math.min(index, remaining.length - 1)] || ui_element('sidebar-title');
-    if (target) target.focus();
+    delete_shortsave(id, () => {
+        render_shortsave_list();
+        if (!list) return;
+        const remaining = Array.from(list.querySelectorAll('.shortsave-open'));
+        const target = remaining.find(entry => entry.getAttribute('data-id') === id) ||
+            remaining[Math.min(index, remaining.length - 1)];
+        if (target) set_roving_entry(target);
+        const focus_target = is_wide_layout() || is_drawer_open()
+            ? target || ui_element('sidebar-title')
+            : ui_element('drawer-toggle');
+        if (focus_target) focus_target.focus();
+    });
 }
 
 function new_sheet_from_header() {
@@ -2460,6 +2642,7 @@ function init_sidebar() {
     load_total_position();
     const total_position = ui_element('total-position');
     if (total_position) total_position.addEventListener('click', toggle_total_position);
+    init_total_display();
     const sidebar_new = ui_element('sidebar-new-sheet');
     if (sidebar_new) sidebar_new.addEventListener('click', new_sheet_from_header);
     init_header_menu();
@@ -2568,7 +2751,7 @@ if (typeof module !== 'undefined' && module.exports) {
             <li><button type="button" id="keyboard-shortcuts">Keyboard shortcuts <kbd>F2 / Ctrl+/</kbd></button></li>
             <li><a href="https://jerik.github.io/jotsum/index.html" download="jotsum.html">Download for offline use</a></li>
             <li><a href="https://github.com/jerik/jotsum" target="_blank" rel="noopener">About / GitHub</a></li>
-            <li class="menu-meta"><span id="version">2026-11-18T21:26:07Z<br>332-g1d5fbfb</span></li>
+            <li class="menu-meta"><span id="version">2026-12-02T22:16:04Z<br>340-g4636f7b</span></li>
           </ul>
           <input type="file" id="import-file" accept=".txt,text/plain" hidden>
         </nav>
@@ -2587,15 +2770,36 @@ if (typeof module !== 'undefined' && module.exports) {
 
       <div id="messages" aria-live="polite" aria-relevant="additions text"></div>
       <main id="content" class="content">
+        <div class="top-total">
+          <div id="top-total-inner" class="top-total-inner">
+            <span class="total-label">Total</span>
+            <button type="button" id="top-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"></button>
+          </div>
+        </div>
+        <jo-total id="top-total-sizer" aria-hidden="true"></jo-total>
         <!-- Sheet -->
         <jo-sheet id="sheet">
         </jo-sheet>
+        <div id="total-row" class="total-row">
+          <span class="total-label">Total</span>
+          <button type="button" id="bottom-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"><jo-total id="total"></jo-total></button>
+          <button type="button" id="total-position" class="header-button" aria-label="Move total to top" title="Move total to top"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+        <div class="pill-position">
+          <div class="pill-dock">
+            <button type="button" id="total-pill" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)">Σ <span id="total-pill-value"></span></button>
+          </div>
+        </div>
       </main>
     </div>
-    <div class="total-bar" aria-label="Sheet total">
-      <div class="total-inner"><span>Total</span>
-      <jo-total id="total"></jo-total><button type="button" id="total-position" class="header-button" aria-label="Move total to top" title="Move total to top"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div>
-    </div>
+    <dialog id="delete-sheet-dialog" aria-labelledby="delete-sheet-title" aria-describedby="delete-sheet-description">
+      <h2 id="delete-sheet-title">Delete sheet?</h2>
+      <p id="delete-sheet-description"></p>
+      <form method="dialog" class="delete-dialog-actions">
+        <button class="btn" value="cancel" autofocus>Cancel</button>
+        <button class="btn btn-danger" value="delete">Delete</button>
+      </form>
+    </dialog>
     <dialog id="quick-help-dialog" aria-labelledby="help-title"><h2 id="help-title">Quick help</h2><section class="help-topic"><div><h3>Operators</h3><p>+ - * / and parentheses.</p><pre># quickhelp operators
 (18 + 4) * 2 / 4 - 1</pre></div><button type="button" class="btn" data-example="0">Try it</button></section><section class="help-topic"><div><h3>Headings</h3><p>A line starting with # is a heading and does not count.</p><pre># quickhelp headings
 # Shopping
