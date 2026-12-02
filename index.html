@@ -14,7 +14,6 @@
       :root {
         color-scheme: light dark;
         --header-h: 40px;
-        --header-bar-h: var(--header-h); /* .wrap is fixed at 40px below */
         --total-h: 36px;
         --total-gap: 4px;
         --top-total-inset: 5px;
@@ -27,6 +26,8 @@
         --sheet-right-gutter: max(16px, env(safe-area-inset-right));
         --pill-bottom: max(16px, env(safe-area-inset-bottom));
         --pill-h: 34px;
+        /* Room the floating pill needs below the sheet and the messages. */
+        --pill-clearance: calc(var(--pill-bottom) + var(--pill-h) + 8px);
         --background: #f5f6f7;
         --surface: #ffffff;
         --line: #eff1f3;
@@ -84,7 +85,7 @@
       html {
         /* Fokussierte Zeilen nicht unter den Sticky-Header scrollen */
         scroll-padding-top: calc(var(--header-h) + env(safe-area-inset-top) + 8px);
-        scroll-padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px);
+        scroll-padding-bottom: var(--pill-clearance);
       }
 
       a { color: var(--accent); }
@@ -100,7 +101,6 @@
         padding-top: env(safe-area-inset-top);
       }
       .wrap {
-        min-height: var(--header-bar-h);
         display: flex; align-items: center; gap: 12px;
       }
       .brand { font: 600 18px/1.2 inherit; margin: 0; }
@@ -292,7 +292,7 @@
         /* Share the result track and reserve a separate track for the arrow. */
         grid-template-columns: minmax(0, 1fr) fit-content(45%) 24px;
         min-width: 0;
-        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px);
+        padding-bottom: var(--pill-clearance);
       }
       .content > footer { grid-column: 1 / -1; }
       @media (max-width: 600px) {
@@ -395,7 +395,7 @@
 
       #messages {
         position: fixed; z-index: 10; left: 50%; transform: translateX(-50%);
-        bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--message-lift, 0px));
+        bottom: calc(var(--pill-clearance) + var(--message-lift, 0px));
         width: min(36rem, calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
         max-width: 36rem; display: flex; flex-direction: column; gap: 8px;
         pointer-events: none;
@@ -520,7 +520,7 @@
         display: none;
         position: fixed;
         /* Start under the header's border so fractional zoom cannot open a gap. */
-        top: calc(var(--header-bar-h) + env(safe-area-inset-top));
+        top: calc(var(--header-h) + env(safe-area-inset-top));
         left: var(--sheet-offset); right: 0;
         width: min(var(--sheet-w), calc(100% - var(--sheet-offset) - var(--sheet-left-gutter) - var(--sheet-right-gutter)));
         margin-inline: auto;
@@ -589,10 +589,10 @@
       body.total-top .content {
         padding-top: var(--top-total-space);
         /* Preserve the page height when the inline row is removed. */
-        padding-bottom: calc(var(--pill-bottom) + var(--pill-h) + 8px + var(--sheet-start-gap) + 1px);
+        padding-bottom: calc(var(--pill-clearance) + var(--sheet-start-gap) + 1px);
       }
       body.total-top jo-sheet { margin-top: var(--total-gap); }
-      html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-bar-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }
+      html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }
       body.total-top .top-total { display: grid; }
       body.total-top .total-row, body.total-top .pill-position { display: none; }
       body.total-top #messages { bottom: calc(var(--pill-bottom) + var(--message-lift, 0px)); }
@@ -604,6 +604,8 @@ const preview_objective = typeof window !== 'undefined' && window.location &&
 // Escape branch separators and dots so arbitrary branch names stay distinct.
 const storage_namespace = preview_objective ? `jotsum.preview.${encodeURIComponent(preview_objective[1]).replace(/\./g, '%2E')}.` : 'jotsum.';
 const SHEET_STORAGE_KEY = storage_namespace + 'sheet';
+// Shown instead of the example total where the hint line is not beside it.
+const TOTAL_PLACEHOLDER = '—';
 const STORE_STORAGE_KEY = storage_namespace + 'sheets';
 const DECIMALS_STORAGE_KEY = storage_namespace + 'decimals';
 let decimals_mode = '2';
@@ -1476,17 +1478,17 @@ class JoSheet extends HTMLElement {
         if (hint_only) {
             const hint = lines[0].getAttribute('data-placeholder-sum');
             total_element.setAttribute('data-placeholder-sum', hint);
-            total_element.textContent = total_element.parentElement?.id === 'top-total-copy' ? '—' : hint;
+            total_element.textContent = total_element.parentElement?.id === 'top-total-copy' ? TOTAL_PLACEHOLDER : hint;
             total_element.classList.add('is-placeholder');
         } else {
             total_element.textContent = this.round(total);
             total_element.classList.remove('is-placeholder');
         }
         const top_sizer = ui_element('top-total-sizer');
-        if (top_sizer) top_sizer.textContent = hint_only ? '—' : total_element.textContent;
+        if (top_sizer) top_sizer.textContent = hint_only ? TOTAL_PLACEHOLDER : total_element.textContent;
         const pill_value = ui_element('total-pill-value');
         if (pill_value) {
-            pill_value.textContent = hint_only ? '—' : total_element.textContent;
+            pill_value.textContent = hint_only ? TOTAL_PLACEHOLDER : total_element.textContent;
             pill_value.classList.toggle('is-placeholder', hint_only);
         }
         update_header_sheet_name();
@@ -2171,7 +2173,10 @@ function sync_top_total_width() {
     const content = ui_element('content');
     if (!top_sizer || !content) return;
     const width = top_sizer.getBoundingClientRect().width;
-    if (width > 0) content.style.setProperty('--total-result-width', `${width}px`);
+    const value = `${width}px`;
+    if (width > 0 && content.style.getPropertyValue('--total-result-width') !== value) {
+        content.style.setProperty('--total-result-width', value);
+    }
 }
 
 function set_total_position(top) {
@@ -2183,7 +2188,7 @@ function set_total_position(top) {
     if (total && total_container) {
         if (total.parentElement !== total_container) total_container.appendChild(total);
         if (total.classList.contains('is-placeholder')) {
-            total.textContent = top ? '—' : total.getAttribute('data-placeholder-sum');
+            total.textContent = top ? TOTAL_PLACEHOLDER : total.getAttribute('data-placeholder-sum');
         }
     }
     if (button) {
@@ -2481,14 +2486,12 @@ async function copy_total() {
 function init_total_display() {
     const row = ui_element('total-row');
     const pill = ui_element('total-pill');
-    const top_copy = ui_element('top-total-copy');
-    const bottom_copy = ui_element('bottom-total-copy');
     const messages = ui_element('messages');
-    if (!row || !pill || !top_copy || !bottom_copy || !messages) return;
+    if (!row || !pill || !messages) return;
 
-    pill.addEventListener('click', copy_total);
-    top_copy.addEventListener('click', copy_total);
-    bottom_copy.addEventListener('click', copy_total);
+    for (const id of ['total-pill', 'top-total-copy', 'bottom-total-copy']) {
+        ui_element(id)?.addEventListener('click', copy_total);
+    }
     // The fixed row sits outside the sheet grid. Mirror its result track width.
     const top_sizer = ui_element('top-total-sizer');
     const content = ui_element('content');
@@ -2503,6 +2506,11 @@ function init_total_display() {
     // needs to sit above the inline total at the current scroll position.
     let lift = 0;
     const position_messages = () => {
+        // Nothing to lift without messages; skip the layout reads on scroll.
+        if (!messages.firstElementChild) {
+            if (lift) { lift = 0; messages.style.setProperty('--message-lift', '0px'); }
+            return;
+        }
         const stack = messages.getBoundingClientRect();
         const total = row.getBoundingClientRect();
         const bottom = stack.bottom + lift;
@@ -2751,7 +2759,7 @@ if (typeof module !== 'undefined' && module.exports) {
             <li><button type="button" id="keyboard-shortcuts">Keyboard shortcuts <kbd>F2 / Ctrl+/</kbd></button></li>
             <li><a href="https://jerik.github.io/jotsum/index.html" download="jotsum.html">Download for offline use</a></li>
             <li><a href="https://github.com/jerik/jotsum" target="_blank" rel="noopener">About / GitHub</a></li>
-            <li class="menu-meta"><span id="version">2026-12-02T22:16:04Z<br>340-g4636f7b</span></li>
+            <li class="menu-meta"><span id="version">2026-12-02T22:39:49Z<br>343-gd80c393</span></li>
           </ul>
           <input type="file" id="import-file" accept=".txt,text/plain" hidden>
         </nav>
