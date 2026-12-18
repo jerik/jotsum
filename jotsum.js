@@ -544,7 +544,18 @@ function load_decimals() {
     update_decimals_button();
 }
 
+function update_setting_hint(id, text, explanation) {
+    const hint = ui_element(id);
+    if (!hint) return;
+    hint.textContent = text;
+    hint.title = explanation;
+    hint.setAttribute('aria-label', explanation);
+}
+
 function update_decimals_button() {
+    update_setting_hint('decimals-hint', decimals_mode === '6' ? '.000000' : '.00', decimals_mode === '6'
+        ? 'Results show up to 6 decimal places (2 with Decimals: 2). Change it in the ⋯ menu.'
+        : 'Results show 2 decimal places (up to 6 with Decimals: 6). Change it in the ⋯ menu.');
     const button = ui_element('decimals-toggle');
     if (!button) return;
     button.textContent = 'Decimals: ' + decimals_mode;
@@ -585,6 +596,9 @@ function load_paste_comma() {
 }
 
 function update_paste_comma_button() {
+    update_setting_hint('paste-comma-hint', paste_comma_enabled ? ', → .' : ', kept', paste_comma_enabled
+        ? 'Pasted or imported 1,80 becomes 1.80; 1,224.08 becomes 1224.08. Change it in the ⋯ menu: Paste 1,80 as 1.80.'
+        : 'Pasted or imported numbers keep their commas, except English 1,224.08 becomes 1224.08. Change it in the ⋯ menu.');
     const button = ui_element('paste-comma-toggle');
     if (!button) return;
     button.textContent = 'Paste 1,80 as 1.80: ' + (paste_comma_enabled ? 'on' : 'off');
@@ -737,11 +751,23 @@ function import_notice(text) {
     if (text) file_message = show_message({ tone: 'error', text });
 }
 
-function convert_decimal_commas(text) {
+function convert_decimal_commas(text, comma_is_decimal) {
     const changes = [];
-    const pattern = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d+)(?![\d,]|\.\d)/g;
-    const converted = text.replace(pattern, (from, integer, fraction) => {
-        const to = integer.replace(/\./g, '') + '.' + fraction;
+    // Match each number in full so malformed groups never convert in part.
+    const pattern = /(?<![\d.,])\d+(?:[.,]\d+)+(?![\d,]|\.\d)/g;
+    const english = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+    const decimal_comma = /^(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/;
+    const converted = text.replace(pattern, from => {
+        // Only a single group without a decimal point fits both formats.
+        const as_decimal = comma_is_decimal && decimal_comma.test(from);
+        let to;
+        if (english.test(from) && !as_decimal) {
+            to = from.replace(/,/g, '');
+        } else if (as_decimal) {
+            to = from.replace(/\./g, '').replace(',', '.');
+        } else {
+            return from;
+        }
         changes.push({ from, to });
         return to;
     });
@@ -753,12 +779,19 @@ function incoming_lines(text, drop_blanks = false) {
         const lines = value.split('\n');
         return drop_blanks ? lines.filter(line => line.trim() !== '') : lines;
     }
-    const input = paste_comma_enabled ? convert_decimal_commas(text) : { text, changes: [] };
+    const input = convert_decimal_commas(text, paste_comma_enabled);
     return { lines: split(input.text), changes: input.changes, originals: input.changes.length ? split(text) : [] };
 }
 
+let paste_hint_timer;
 function show_conversion_notice({ changes, lines, originals }, targets) {
     if (!changes.length) return;
+    const hint = ui_element('paste-comma-hint');
+    if (hint) {
+        clearTimeout(paste_hint_timer);
+        hint.classList.add('is-converted');
+        paste_hint_timer = setTimeout(() => hint.classList.remove('is-converted'), 2000);
+    }
     const sheet = document.getElementById('sheet');
     const written = targets || sheet.querySelectorAll('jo-line');
     const pairs = changes.slice(0, 3).map(({ from, to }) => from + ' → ' + to);
@@ -1680,8 +1713,8 @@ function set_total_position(top) {
             total.textContent = top ? TOTAL_PLACEHOLDER : total.getAttribute('data-placeholder-sum');
         }
     }
+    const container = ui_element(top ? 'top-total-inner' : 'total-row');
     if (button) {
-        const container = ui_element(top ? 'top-total-inner' : 'total-row');
         if (container && button.parentElement !== container) {
             if (top) container.prepend(button);
             else container.appendChild(button);
@@ -1690,6 +1723,8 @@ function set_total_position(top) {
         button.setAttribute('aria-label', top ? 'Move total to bottom' : 'Move total to top');
         button.title = button.getAttribute('aria-label');
     }
+    const hint = ui_element('settings-hint');
+    if (hint && container && hint.parentElement !== container) container.appendChild(hint);
     if (top) sync_top_total_width();
 }
 function toggle_total_position() {

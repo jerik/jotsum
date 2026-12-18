@@ -53,7 +53,9 @@ In the **⋯** menu, **Decimals: 2** (default) shows two decimal places for frac
 
 Only the display is rounded — the calculation keeps full precision, so three lines of `1 / 3` each show `0.33` by default while the total shows `1`.
 
-**Paste 1,80 as 1.80** in the **⋯** menu converts decimal commas when you paste, import a `.txt` file or open a `?text=` link. It starts on if your browser’s region uses a decimal comma and remembers your choice. For example, `1.234,56` becomes `1234.56` and `1,800` becomes `1.800` (the value `1.8`). Without a comma, `1.234` stays as written. Typing and shared sheets are unaffected. Choose **Undo** in the conversion message to restore the original text.
+When you paste, import a `.txt` file or open a `?text=` link, jotsum always removes English thousands separators in numbers like `1,224.08` and `12,345,678`. Choose **Undo** in the conversion message to restore the original text. Typing and shared sheets are unaffected.
+
+**Paste 1,80 as 1.80** in the **⋯** menu also converts decimal commas, so `1.234,56` becomes `1234.56`. A single comma followed by three digits can mean either format. With the setting on, `1,224` becomes `1.224`. With it off, `1,224` becomes `1224`. Without a comma, `1.234` stays as written. The setting starts on if your browser’s region uses a decimal comma and remembers your choice.
 
 ### Keeping numbers out
 
@@ -190,9 +192,11 @@ The compact header has icons for **Saved sheets**, **New sheet**, **Share**, and
 
 The total appears below the last line, with a thin separator and a bold value in the result column. Clicking the value copies it, like `Alt+C`. A floating pill shows the total when the total line scrolls out of view. The arrow moves the total line directly below the header and back. The browser remembers the choice.
 
+The hint below the total shows the decimal places and paste setting. Hover over either part or focus it with `Tab` for an explanation. The paste setting lights up briefly when a number is converted.
+
 ## Messages
 
-Messages appear as an overlay at the bottom. Confirmations disappear after 5 seconds, “Total copied” after 1.5 seconds and decimal conversion messages after 8 seconds. Hovering over a message or focusing it pauses the timer. Errors and other messages with an action stay until dismissed. Press `Esc` to dismiss the newest message when the menu and drawer are closed, or use its **×** button. A failed save in this browser shows a message with **Export** to keep a copy.
+Messages appear as an overlay at the bottom. Confirmations disappear after 5 seconds, “Total copied” after 1.5 seconds and number conversion messages after 8 seconds. Hovering over a message or focusing it pauses the timer. Errors and other messages with an action stay until dismissed. Press `Esc` to dismiss the newest message when the menu and drawer are closed, or use its **×** button. A failed save in this browser shows a message with **Export** to keep a copy.
 
 ## Shortsaves
 
