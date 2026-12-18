@@ -747,7 +747,7 @@ function import_notice(text) {
 function convert_decimal_commas(text, comma_is_decimal) {
     let converted_decimal = false;
     // Match each number in full so malformed groups never convert in part.
-    const pattern = /(?<![\d.,])\d+(?:[.,]\d+)+(?![\d,]|\.\d)/g;
+    const pattern = /(?<![\d.,])\d+(?:[.,]\d+)+(?!\d|[.,]\d)/g;
     // A single group like 9,008 is ambiguous without a decimal point or another group.
     const english = /^\d{1,3}(?:,\d{3})+(?:\.\d+|,\d{3})$/;
     const decimal_comma = /^(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/;
