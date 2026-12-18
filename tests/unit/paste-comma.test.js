@@ -3,6 +3,18 @@ const fs = require('fs');
 const api = require('../../jotsum.js');
 const { PASTE_COMMA_STORAGE_KEY, load_paste_comma, toggle_paste_comma } = api;
 
+for (const [text, start, end, pasted, lines, caret_line, caret_offset] of [
+    ['19 + 8 * ', 9, 9, ['9008'], ['19 + 8 * 9008'], 0, 13],
+    ['19 + 8 * 2', 9, 10, ['9008'], ['19 + 8 * 9008'], 0, 13],
+    ['a b', 2, 2, ['x'], ['a xb'], 0, 3],
+    ['12 + 3', 3, 3, ['1', '2', '3'], ['12 1', '2', '3+ 3'], 2, 1],
+    ['', 0, 0, ['5', '6'], ['5', '6'], 1, 1],
+    ['a OLD b', 2, 5, ['first', 'last'], ['a first', 'last b'], 1, 4]
+]) {
+    const result = api.paste_into_line(text, start, end, Object.freeze(pasted));
+    assert.deepStrictEqual(result, { lines, caret_line, caret_offset }, text);
+}
+
 // Only decimal-comma conversions differ between the two settings.
 for (const [input, on, off] of [
     ['80 * 347.896 - 12 * 3.14 + 1,224.08', '80 * 347.896 - 12 * 3.14 + 1224.08', '80 * 347.896 - 12 * 3.14 + 1224.08'],
@@ -70,12 +82,15 @@ for (const id of ['shortsave-list', 'more-actions', 'more-toggle', 'quick-help',
 nodes['more-actions'].hidden = true;
 const stack = nodes.messages.children;
 const listeners = {};
+const selection = mockLineSelection();
 document.getElementById = id => nodes[id] || null;
 document.addEventListener = (name, fn) => { listeners[name] = fn; };
 document.createElement = tag => {
     const node = mockUiElement(tag);
     if (tag === 'jo-line') {
         Object.setPrototypeOf(node, api.JoLine.prototype);
+        node.appendChild(mockUiElement('#text'));
+        node.childNodes = node.children;
         node.dispatchEvent = () => {};
         Object.defineProperty(node, 'parentNode', { get: () => node.parentElement });
     }
@@ -169,6 +184,12 @@ function paste(target, text) {
     });
     assert.ok(prevented);
 }
+function check_caret(line, offset) {
+    assert.strictEqual(document.activeElement, line);
+    assert.strictEqual(selection.line, line);
+    assert.strictEqual(selection.start, offset);
+    assert.strictEqual(selection.end, offset);
+}
 function check_signal(expected) {
     assert.strictEqual(stack.length, 0);
     assert.strictEqual(paste_hint.classList.contains('is-converted'), expected);
@@ -190,11 +211,13 @@ function check_saved(expected, id) {
     assert.deepStrictEqual(texts(), ['1,80', '', '']);
     api.import_sheet_text('Brot 1,80');
     assert.deepStrictEqual(texts(), ['Brot 1,80']);
-    paste(lines()[0], '2,5');
-    assert.deepStrictEqual(texts(), ['2,5']);
+    paste(lines()[0], ' + 2,5');
+    assert.deepStrictEqual(texts(), ['Brot 1,80 + 2,5']);
+    check_caret(lines()[0], 'Brot 1,80 + 2,5'.length);
     check_signal(false);
     check_settings(2, false);
 
+    selection.select(lines()[0], 0, texts()[0].length);
     paste(lines()[0], '1,224.08 + 1,224');
     assert.deepStrictEqual(texts(), ['1224.08 + 1,224']);
     check_signal(false);
@@ -236,9 +259,11 @@ function check_saved(expected, id) {
     check_settings(6, true);
     expire(5000);
 
+    selection.select(lines()[0], 0, texts()[0].length);
     paste(lines()[0], '9,008.12 + 12,345,678');
     assert.strictEqual(texts()[0], '9008.12 + 12345678');
     check_signal(false);
+    selection.select(lines()[0], 0, texts()[0].length);
     paste(lines()[0], '9,008 + 1,224.08');
     assert.strictEqual(texts()[0], '9.008 + 1224.08');
     check_signal(true);
@@ -259,11 +284,41 @@ function check_saved(expected, id) {
     assert.deepStrictEqual(texts(), ['1234.56', '', '%2C']);
     check_signal(false);
 
-    api.import_sheet_text('10\nreplace\n20');
+    api.import_sheet_text('10\n1 + replace + 2\n20');
     const paste_id = api.load_store().at(-1).id;
+    selection.select(lines()[1], 4, 11);
+    paste(lines()[1], '  \n\t\n');
+    assert.strictEqual(texts()[1], '1 + replace + 2');
     paste(lines()[1], '  \n1,5\n\n2,5 + 3,5 + 4,5\n');
-    check_saved(['10', '1.5', '2.5 + 3.5 + 4.5', '20'], paste_id);
-    assert.strictEqual(nodes.total.textContent, '42');
+    check_saved(['10', '1 + 1.5', '2.5 + 3.5 + 4.5 + 2', '20'], paste_id);
+    check_caret(lines()[2], '2.5 + 3.5 + 4.5'.length);
+    assert.strictEqual(nodes.total.textContent, '45');
+    check_signal(true);
+
+    // The manual fallback replaces only the selection and only converts the paste.
+    lines()[1].textContent = '1,80 + old + 4';
+    selection.select(lines()[1], 7, 10);
+    paste(lines()[1], '1.228,08');
+    assert.strictEqual(texts()[1], '1,80 + 1228.08 + 4');
+    check_caret(lines()[1], 14);
+    check_signal(true);
+
+    // A selection in another line must move before the native edit.
+    const fallback = document.execCommand;
+    let edits = 0;
+    document.execCommand = (command, show_ui, text) => {
+        edits++;
+        assert.deepStrictEqual([command, show_ui, text], ['insertText', false, ' + 2.5']);
+        check_caret(lines()[0], 2);
+        lines()[0].textContent += text;
+        selection.select(lines()[0], 2 + text.length);
+        return true;
+    };
+    paste(lines()[0], ' + 2,5');
+    document.execCommand = fallback;
+    assert.strictEqual(edits, 1);
+    assert.strictEqual(texts()[0], '10 + 2.5');
+    check_caret(lines()[0], 8);
     check_signal(true);
 
     // Only another decimal conversion restarts a running highlight.

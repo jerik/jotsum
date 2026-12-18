@@ -772,6 +772,43 @@ function incoming_lines(text) {
     return input.text.split('\n');
 }
 
+function paste_into_line(line_text, start, end, pasted_lines) {
+    const lines = [...pasted_lines];
+    lines[0] = line_text.slice(0, start) + lines[0];
+    const caret_line = lines.length - 1;
+    const caret_offset = lines[caret_line].length;
+    lines[caret_line] += line_text.slice(end);
+    return { lines, caret_line, caret_offset };
+}
+
+function paste_at_cursor(line, pasted_lines) {
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    let start = line.textContent.length;
+    let end = start;
+    if (range && line.contains(range.commonAncestorContainer)) {
+        // A contenteditable line can contain several text nodes. Measure from
+        // the start of the line, even when the selection runs backwards.
+        const prefix = range.cloneRange();
+        prefix.setStart(line, 0);
+        end = prefix.toString().length;
+        start = end - range.toString().length;
+    } else {
+        selection?.collapse(line, line.childNodes.length);
+    }
+
+    // Let the browser place the caret and keep the edit in its Undo history.
+    if (pasted_lines.length === 1 && selection && document.execCommand?.('insertText', false, pasted_lines[0])) return;
+
+    const { lines, caret_line, caret_offset } = paste_into_line(line.textContent, start, end, pasted_lines);
+    line.textContent = lines[0];
+    line._drop_hint();
+    for (let i = 1; i <= caret_line; i++) {
+        line = line.add_new_line_after(lines[i]);
+    }
+    selection?.collapse(line.firstChild, caret_offset);
+}
+
 function import_sheet_text(text) {
     // Validate everything before touching storage, selection or editor content.
     if (new Blob([text]).size > MAX_IMPORT_BYTES || text.split('\n').length > MAX_IMPORT_LINES) {
@@ -2195,17 +2232,7 @@ if (typeof window !== 'undefined') {
                 if (lines.length === 0) return;
 
                 if (active_element.tagName === 'JO-LINE') {
-                    // Paste into an existing line
-                    active_element.textContent = lines[0];
-                    active_element.recalculate();
-
-                    let current_line = active_element;
-                    for (let i = 1; i < lines.length; i++) {
-                        current_line = current_line.add_new_line_after(lines[i]);
-                    }
-                    if (lines.length > 1) {
-                        current_line.focus();
-                    }
+                    paste_at_cursor(active_element, lines);
                 } else {
                     // Paste into the sheet but not a specific line, append to end
                     lines.forEach(line_content => {
@@ -2221,6 +2248,6 @@ if (typeof window !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { convert_decimal_commas, locale_uses_decimal_comma, load_paste_comma, toggle_paste_comma, PASTE_COMMA_STORAGE_KEY,
+    module.exports = { paste_into_line, convert_decimal_commas, locale_uses_decimal_comma, load_paste_comma, toggle_paste_comma, PASTE_COMMA_STORAGE_KEY,
         TOTAL_POSITION_STORAGE_KEY, toggle_total_position, load_total_position, HELP_EXAMPLES, handle_sheet_list_keys, open_help_dialog, try_help_example, round_for_display, load_decimals, toggle_decimals, DECIMALS_STORAGE_KEY, show_message, init_sidebar, handle_header_keys, toggle_sidebar, sync_sidebar_layout, set_more_open, SIDEBAR_STORAGE_KEY, sheet_export, export_sheet, import_sheet_text, import_sheet_file, init_sheet_files, encode_shared_sheet, decode_shared_sheet, share_sheet, save_shared_sheet, render_shortsave_list, new_sheet, open_shortsave, delete_shortsave, list_shortsaves, sheet_total, ACTIVE_STORAGE_KEY, STORE_STORAGE_KEY, JoLine, JoSheet, classify_line, evaluate_sheet, handle_url_params, reset_sheet, SHEET_STORAGE_KEY, sheet_name, new_sheet_id, load_store, save_store };
 }

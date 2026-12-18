@@ -509,14 +509,17 @@
         font-weight: normal;
       }
       #settings-hint {
-        grid-column: 1 / -1;
+        grid-column: 1;
         min-width: 0; padding-left: var(--line-padding);
         color: var(--muted); font-size: 11px; line-height: 14px;
-        white-space: nowrap;
       }
-      body.total-top #settings-hint { margin-top: var(--line-padding); }
+      /* Lift the config status line under the label without moving the grid. */
+      body:not(.total-top) #settings-hint {
+        position: relative; bottom: calc(var(--total-h) / 2);
+      }
       #settings-hint button {
         font: inherit; color: inherit; cursor: pointer;
+        max-width: 100%; overflow-wrap: anywhere;
         border: 0; border-radius: 3px; padding: 0; background: transparent;
       }
       #paste-comma-hint { transition: color .3s, background-color .3s; }
@@ -605,8 +608,8 @@
       .sidebar-heading .icon-btn { width: 36px; height: 36px; }
       body.total-top .content {
         padding-top: var(--top-total-space);
-        /* Account for the gap above the settings so the page height stays the same. */
-        padding-bottom: calc(var(--pill-clearance) + var(--sheet-start-gap) + 1px - var(--line-padding));
+        /* Keep the page height the same when the total moves to the top. */
+        padding-bottom: calc(var(--pill-clearance) + var(--sheet-start-gap) + 1px);
       }
       body.total-top jo-sheet { margin-top: var(--total-gap); }
       html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }

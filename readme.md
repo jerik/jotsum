@@ -55,9 +55,9 @@ Only the display is rounded — the calculation keeps full precision, so three l
 
 When you paste, import a `.txt` file or open a `?text=` link, jotsum silently removes thousands commas that would otherwise break the calculation. It does this even when decimal-comma conversion is off, but only for clear English formatting. Groups of three digits must be followed by a decimal point and digits (`9,008.12` → `9008.12`) or occur at least twice (`12,345,678` → `12345678`). The thousands rule leaves `9,008` alone because the comma could be a decimal separator.
 
-**Paste 1,80 as 1.80** in the **⋯** menu converts decimal commas, including `1.228,08` → `1228.08` and `9,008` → `9.008`. With it off, these numbers stay as written. The setting starts on if your browser’s region uses a decimal comma. jotsum remembers your choice. Neither conversion applies while typing or opening a shared sheet (`#s=`). There is no Undo for conversions.
+**Paste 1,80 as 1.80** in the **⋯** menu converts decimal commas, including `1.228,08` → `1228.08` and `9,008` → `9.008`. With it off, these numbers stay as written. The setting starts on if your browser’s region uses a decimal comma. jotsum remembers your choice. Neither conversion applies while typing or opening a shared sheet (`#s=`). When you paste, only the incoming text is converted.
 
-Click either part of the settings line below **Total** (for example, `.00 · comma → dot`) to toggle decimal places or decimal-comma conversion. The paste setting lights up for about two seconds only when a decimal comma changes to a dot. If you move the total to the top, the settings stay below the last sheet line.
+Click either part of the config status line below **Total** (for example, `.00 · comma → dot`) to toggle decimal places or decimal-comma conversion. The paste-convert part lights up for about two seconds only when a decimal comma changes to a dot. If you move the total to the top, the config status line stays below the last sheet line.
 
 ### Keeping numbers out
 
@@ -168,13 +168,15 @@ No hint is shown while the caret is in the line, since a half-typed line is brok
 
 ## Input
 
-**Paste.** Pasting multi-line text creates one sheet line per pasted line and evaluates all of them.
+**Paste.** Text goes at the cursor and replaces any selected text in the active line. Press `Ctrl+Z` to undo a single-line paste.
+
+Pasting several lines splits the active line like a text editor. The first pasted line follows the text before the cursor. The rest become new lines below it. The text after the cursor moves to the end of the last pasted line, with the cursor just before it. jotsum skips blank lines and recalculates the results and total.
 
 **Saved sheets.** Sheets are saved automatically in this browser. A tab can restore its own selection after a reload when sessionStorage is available; a tab without its own selection starts empty after migration. Several sheets are kept side by side; see [Shortsaves](#shortsaves) and [Working in multiple tabs](#working-in-multiple-tabs).
 
 **URL.** `?text=...` opens the given text as a sheet of its own on load, with `%0A` as the line break. It becomes a new shortsave and does not overwrite any existing one; after a reload it is not imported again:
 
-URL input preserves blank lines (including an empty `?text=`) and is decoded once, so literal `%` text is kept. Paste drops blank lines.
+URL input preserves blank lines (including an empty `?text=`) and is decoded once, so literal `%` text is kept.
 
 [`?text=3+apples+%2B+4+pears%0A2+bananas+*+7+melons`](https://jerik.github.io/jotsum/?text=3+apples+%2B+4+pears%0A2+bananas+*+7+melons)
 
