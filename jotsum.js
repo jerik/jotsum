@@ -9,6 +9,8 @@ const TOTAL_PLACEHOLDER = '—';
 const STORE_STORAGE_KEY = storage_namespace + 'sheets';
 const DECIMALS_STORAGE_KEY = storage_namespace + 'decimals';
 let decimals_mode = '2';
+const PASTE_COMMA_STORAGE_KEY = storage_namespace + 'paste-comma';
+let paste_comma_enabled = false;
 const ACTIVE_STORAGE_KEY = storage_namespace + 'active';
 // Set once the legacy keys above have been migrated; they are never read again.
 const MIGRATED_STORAGE_KEY = storage_namespace + 'migrated';
@@ -38,9 +40,10 @@ let shared_preview_lines = null;
 
 // The live region exists before any message is announced. No message moves focus.
 const messages = [];
-function show_message({ tone = 'info', text, action, timeout = tone === 'success' ? 5000 : 0 }) {
+function show_message({ tone = 'info', text, action, timeout }) {
     const existing = messages.find(message => message.text === text);
-    if (existing) { existing.restart(); return existing; }
+    // Identical conversion notices can have different Undo targets.
+    if (existing && !(action && timeout)) { existing.restart(); return existing; }
     const container = document.getElementById('messages');
     const node = document.createElement('section');
     node.className = 'message message-' + tone;
@@ -55,7 +58,8 @@ function show_message({ tone = 'info', text, action, timeout = tone === 'success
     node.appendChild(icon);
     node.appendChild(wording);
     let timer, started, remaining, hovered = false, focused = false;
-    const duration = action || tone === 'error' ? 0 : timeout;
+    // Errors stay until dismissed, whatever timeout a caller passes.
+    const duration = tone === 'error' ? 0 : timeout ?? (tone === 'success' && !action ? 5000 : 0);
     const handle = { text, tone, node, dismiss() {
         clearTimeout(timer);
         const index = messages.indexOf(handle);
@@ -559,6 +563,44 @@ function toggle_decimals() {
     show_message({ tone: 'success', text: decimals_mode === '6' ? 'Showing up to 6 decimals' : 'Showing 2 decimals' });
 }
 
+function locale_uses_decimal_comma(locale) {
+    // An invalid language tag throws a RangeError; fall back to "no comma".
+    try {
+        return new Intl.NumberFormat(locale).formatToParts(1.5)
+            .some(part => part.type === 'decimal' && part.value === ',');
+    } catch (error) {
+        return false;
+    }
+}
+
+function load_paste_comma() {
+    let stored;
+    try {
+        stored = window.localStorage.getItem(PASTE_COMMA_STORAGE_KEY);
+    } catch (error) {
+        show_message({ tone: 'error', text: "Couldn't read paste setting in this browser." });
+    }
+    paste_comma_enabled = stored === 'on' || (stored !== 'off' && locale_uses_decimal_comma(window.navigator.language));
+    update_paste_comma_button();
+}
+
+function update_paste_comma_button() {
+    const button = ui_element('paste-comma-toggle');
+    if (!button) return;
+    button.textContent = 'Paste 1,80 as 1.80: ' + (paste_comma_enabled ? 'on' : 'off');
+    button.setAttribute('aria-pressed', String(paste_comma_enabled));
+}
+
+function toggle_paste_comma() {
+    set_more_open(false);
+    paste_comma_enabled = !paste_comma_enabled;
+    const value = paste_comma_enabled ? 'on' : 'off';
+    try { storage_write('setItem', PASTE_COMMA_STORAGE_KEY, value); }
+    catch (error) { /* Keep the setting usable in memory. */ }
+    update_paste_comma_button();
+    show_message({ tone: 'success', text: 'Paste 1,80 as 1.80: ' + value });
+}
+
 function round_for_display(num) {
     if (decimals_mode === '6') {
         if (!Number.isFinite(num)) return num;
@@ -629,6 +671,7 @@ function backup_sheet_copy() {
 }
 
 function render_sheet(lines) {
+    messages.filter(message => message.dismiss_on_sheet_change).forEach(message => message.dismiss());
     observed_remote_lines = active_shortsave_id ? [...lines] : null;
     const sheet = document.getElementById('sheet');
     rendering_sheet = true;
@@ -694,13 +737,53 @@ function import_notice(text) {
     if (text) file_message = show_message({ tone: 'error', text });
 }
 
+function convert_decimal_commas(text) {
+    const changes = [];
+    const pattern = /(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d+)(?![\d,]|\.\d)/g;
+    const converted = text.replace(pattern, (from, integer, fraction) => {
+        const to = integer.replace(/\./g, '') + '.' + fraction;
+        changes.push({ from, to });
+        return to;
+    });
+    return { text: converted, changes };
+}
+
+function incoming_lines(text, drop_blanks = false) {
+    function split(value) {
+        const lines = value.split('\n');
+        return drop_blanks ? lines.filter(line => line.trim() !== '') : lines;
+    }
+    const input = paste_comma_enabled ? convert_decimal_commas(text) : { text, changes: [] };
+    return { lines: split(input.text), changes: input.changes, originals: input.changes.length ? split(text) : [] };
+}
+
+function show_conversion_notice({ changes, lines, originals }, targets) {
+    if (!changes.length) return;
+    const sheet = document.getElementById('sheet');
+    const written = targets || sheet.querySelectorAll('jo-line');
+    const pairs = changes.slice(0, 3).map(({ from, to }) => from + ' → ' + to);
+    if (changes.length > 3) pairs.push('…');
+    const text = `Converted ${changes.length} number${changes.length === 1 ? '' : 's'}: ${pairs.join(', ')}`;
+    function undo() {
+        // Keep later edits and any lines inserted between the pasted ones.
+        written.forEach((line, i) => {
+            if (lines[i] !== originals[i] && line.textContent === lines[i]) line.textContent = originals[i];
+        });
+        sheet.update_total();
+    }
+    const notice = show_message({ tone: 'info', text, action: { label: 'Undo', run: undo }, timeout: 8000 });
+    notice.dismiss_on_sheet_change = true;
+}
+
 function import_sheet_text(text) {
     // Validate everything before touching storage, selection or editor content.
-    const lines = text.replace(/\r\n/g, '\n').split('\n');
-    if (new Blob([text]).size > MAX_IMPORT_BYTES || lines.length > MAX_IMPORT_LINES) {
+    if (new Blob([text]).size > MAX_IMPORT_BYTES || text.split('\n').length > MAX_IMPORT_LINES) {
         import_notice('Import rejected: files must be at most 256 KiB and 2000 lines.');
         return false;
     }
+    const input = incoming_lines(text.replace(/\r\n/g, '\n'));
+    const lines = input.lines;
+    if (shared_preview) leave_shared_preview();
     const entry = { id: new_sheet_id(), lines };
     const store = load_store();
     store.push(entry);
@@ -709,6 +792,7 @@ function import_sheet_text(text) {
     set_active_shortsave(entry.id);
     render_sheet(lines);
     import_notice('');
+    show_conversion_notice(input);
     return true;
 }
 
@@ -1538,10 +1622,12 @@ function handle_url_params() {
     const store = load_store();
     const selected = store.find(entry => entry.id === read_tab_selection());
     let lines = [];
+    let input;
     if (url_params.has('text')) {
         set_active_shortsave(null);
         // URLSearchParams already decodes the value, including literal % signs.
-        lines = text_param.split('\n');
+        input = incoming_lines(text_param);
+        lines = input.lines;
     } else if (selected) {
         set_active_shortsave(selected.id);
         lines = selected.lines;
@@ -1550,7 +1636,10 @@ function handle_url_params() {
     }
     render_sheet(lines);
     // Once imported, reload the saved association rather than importing again.
-    if (url_params.has('text')) clear_text_url();
+    if (input) {
+        clear_text_url();
+        show_conversion_notice(input);
+    }
 }
 
 function reset_sheet() {
@@ -1825,7 +1914,6 @@ function try_help_example(index) {
     // The close event fires later and would move the focus away from the new sheet.
     dialog.skip_focus_restore = true;
     dialog.close();
-    if (shared_preview) leave_shared_preview();
     import_sheet_text(HELP_EXAMPLES[index]);
     render_shortsave_list();
     focus_sheet();
@@ -1853,6 +1941,9 @@ function init_header_menu() {
     const decimals = ui_element('decimals-toggle');
     if (decimals) decimals.addEventListener('click', toggle_decimals);
     update_decimals_button();
+    const paste_comma = ui_element('paste-comma-toggle');
+    if (paste_comma) paste_comma.addEventListener('click', toggle_paste_comma);
+    update_paste_comma_button();
     ui_element('quick-help').addEventListener('click', () => open_help_dialog('quick-help-dialog'));
     ui_element('keyboard-shortcuts').addEventListener('click', () => open_help_dialog('shortcuts-dialog'));
     ui_element('quick-help-dialog').addEventListener('click', event => {
@@ -2077,6 +2168,7 @@ if (typeof window !== 'undefined') {
     }
     window.onload = function () {
         load_decimals();
+        load_paste_comma();
         const fragment = window.location && window.location.hash.startsWith('#s=');
         const opening = fragment ? open_shared_fragment() : handle_url_params();
         for (const [id, action] of [['share-sheet', share_sheet]]) {
@@ -2106,18 +2198,22 @@ if (typeof window !== 'undefined') {
             if (active_element && active_element.closest('jo-sheet, jo-line')) {
                 event.preventDefault();
                 const paste_data = event.clipboardData.getData('text/plain');
-                const lines = paste_data.split('\n').filter(line => line.trim() !== '');
+                const input = incoming_lines(paste_data, true);
+                const lines = input.lines;
 
                 if (lines.length === 0) return;
 
+                const written = [];
                 if (active_element.tagName === 'JO-LINE') {
                     // Paste into an existing line
                     active_element.textContent = lines[0];
                     active_element.recalculate();
+                    written.push(active_element);
 
                     let current_line = active_element;
                     for (let i = 1; i < lines.length; i++) {
                         current_line = current_line.add_new_line_after(lines[i]);
+                        written.push(current_line);
                     }
                     if (lines.length > 1) {
                         current_line.focus();
@@ -2125,11 +2221,12 @@ if (typeof window !== 'undefined') {
                 } else {
                     // Paste into the sheet but not a specific line, append to end
                     lines.forEach(line_content => {
-                        add_calc_line(line_content);
+                        written.push(add_calc_line(line_content));
                     });
                 }
                 
                 document.getElementById('sheet').update_total();
+                show_conversion_notice(input, written);
             }
         });
         return opening;
@@ -2137,5 +2234,6 @@ if (typeof window !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { TOTAL_POSITION_STORAGE_KEY, toggle_total_position, load_total_position, HELP_EXAMPLES, handle_sheet_list_keys, open_help_dialog, try_help_example, round_for_display, load_decimals, toggle_decimals, DECIMALS_STORAGE_KEY, show_message, init_sidebar, handle_header_keys, toggle_sidebar, sync_sidebar_layout, set_more_open, SIDEBAR_STORAGE_KEY, sheet_export, export_sheet, import_sheet_text, import_sheet_file, init_sheet_files, encode_shared_sheet, decode_shared_sheet, share_sheet, save_shared_sheet, render_shortsave_list, new_sheet, open_shortsave, delete_shortsave, list_shortsaves, sheet_total, ACTIVE_STORAGE_KEY, STORE_STORAGE_KEY, JoLine, JoSheet, classify_line, evaluate_sheet, handle_url_params, reset_sheet, SHEET_STORAGE_KEY, sheet_name, new_sheet_id, load_store, save_store };
+    module.exports = { convert_decimal_commas, locale_uses_decimal_comma, load_paste_comma, toggle_paste_comma, PASTE_COMMA_STORAGE_KEY,
+        TOTAL_POSITION_STORAGE_KEY, toggle_total_position, load_total_position, HELP_EXAMPLES, handle_sheet_list_keys, open_help_dialog, try_help_example, round_for_display, load_decimals, toggle_decimals, DECIMALS_STORAGE_KEY, show_message, init_sidebar, handle_header_keys, toggle_sidebar, sync_sidebar_layout, set_more_open, SIDEBAR_STORAGE_KEY, sheet_export, export_sheet, import_sheet_text, import_sheet_file, init_sheet_files, encode_shared_sheet, decode_shared_sheet, share_sheet, save_shared_sheet, render_shortsave_list, new_sheet, open_shortsave, delete_shortsave, list_shortsaves, sheet_total, ACTIVE_STORAGE_KEY, STORE_STORAGE_KEY, JoLine, JoSheet, classify_line, evaluate_sheet, handle_url_params, reset_sheet, SHEET_STORAGE_KEY, sheet_name, new_sheet_id, load_store, save_store };
 }

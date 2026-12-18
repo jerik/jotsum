@@ -49,7 +49,7 @@ window.sessionStorage = {
     ...window.localStorage,
     data: {}
 };
-window.navigator = { clipboard: { writeText: async () => {} } };
+window.navigator = { language: 'en-US', clipboard: { writeText: async () => {} } };
 
 // Opt-in DOM fixture for UI behavior tests; existing minimal globals stay unchanged.
 global.mockUiElement = function (tagName = 'DIV') {
