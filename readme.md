@@ -53,6 +53,12 @@ In the **⋯** menu, **Decimals: 2** (default) shows two decimal places for frac
 
 Only the display is rounded — the calculation keeps full precision, so three lines of `1 / 3` each show `0.33` by default while the total shows `1`.
 
+When you paste, import a `.txt` file or open a `?text=` link, jotsum silently removes thousands commas that would otherwise break the calculation. It does this even when decimal-comma conversion is off, but only for clear English formatting. Groups of three digits must be followed by a decimal point and digits (`9,008.12` → `9008.12`) or occur at least twice (`12,345,678` → `12345678`). The thousands rule leaves `9,008` alone because the comma could be a decimal separator.
+
+**Paste 1,80 as 1.80** in the **⋯** menu converts decimal commas, including `1.228,08` → `1228.08` and `9,008` → `9.008`. With it off, these numbers stay as written. The setting starts on if your browser’s region uses a decimal comma. jotsum remembers your choice. Neither conversion applies while typing or opening a shared sheet (`#s=`). When you paste, only the incoming text is converted.
+
+Click either part of the config status line below **Total** (for example, `.00 · comma → dot`) to toggle decimal places or decimal-comma conversion. The paste-convert part lights up for about two seconds only when a decimal comma changes to a dot. If you move the total to the top, the config status line stays below the last sheet line.
+
 ### Keeping numbers out
 
 An apostrophe directly before a digit keeps that number out of the calculation:
@@ -162,13 +168,15 @@ No hint is shown while the caret is in the line, since a half-typed line is brok
 
 ## Input
 
-**Paste.** Pasting multi-line text creates one sheet line per pasted line and evaluates all of them.
+**Paste.** Text goes at the cursor and replaces any selected text in the active line. Press `Ctrl+Z` to undo a single-line paste.
+
+Pasting several lines splits the active line like a text editor. The first pasted line follows the text before the cursor. The rest become new lines below it. The text after the cursor moves to the end of the last pasted line, with the cursor just before it. jotsum skips blank lines and recalculates the results and total.
 
 **Saved sheets.** Sheets are saved automatically in this browser. A tab can restore its own selection after a reload when sessionStorage is available; a tab without its own selection starts empty after migration. Several sheets are kept side by side; see [Shortsaves](#shortsaves) and [Working in multiple tabs](#working-in-multiple-tabs).
 
 **URL.** `?text=...` opens the given text as a sheet of its own on load, with `%0A` as the line break. It becomes a new shortsave and does not overwrite any existing one; after a reload it is not imported again:
 
-URL input preserves blank lines (including an empty `?text=`) and is decoded once, so literal `%` text is kept. Paste drops blank lines.
+URL input preserves blank lines (including an empty `?text=`) and is decoded once, so literal `%` text is kept.
 
 [`?text=3+apples+%2B+4+pears%0A2+bananas+*+7+melons`](https://jerik.github.io/jotsum/?text=3+apples+%2B+4+pears%0A2+bananas+*+7+melons)
 
@@ -184,13 +192,13 @@ URL input preserves blank lines (including an empty `?text=`) and is decoded onc
 
 Click **Share** in the header to copy a self-contained link. The sheet lives in the URL fragment, which browsers do not send to GitHub Pages; anyone with the link can open it. It is a snapshot, so later edits do not change the shared sheet. Links longer than 2000 characters show a warning because some messengers may cut them.
 
-The compact header has icons for **Saved sheets**, **New sheet**, **Share**, and **⋯**, alongside the open sheet’s name. The menu offers text file import and export, decimals, quick help, keyboard shortcuts, offline download, **About / GitHub**, and the version. Changing decimals closes the menu.
+The compact header has icons for **Saved sheets**, **New sheet**, **Share**, and **⋯**, alongside the open sheet’s name. The menu offers text file import and export, decimals, **Paste 1,80 as 1.80**, quick help, keyboard shortcuts, offline download, **About / GitHub**, and the version. Changing either number setting closes the menu.
 
 The total appears below the last line, with a thin separator and a bold value in the result column. Clicking the value copies it, like `Alt+C`. A floating pill shows the total when the total line scrolls out of view. The arrow moves the total line directly below the header and back. The browser remembers the choice.
 
 ## Messages
 
-Messages appear as an overlay at the bottom. Confirmations disappear after 5 seconds, “Total copied” after 1.5 seconds (paused while hovered or focused); messages with an action and errors stay until dismissed. Press `Esc` to dismiss the newest message when the menu and drawer are closed, or use its **×** button. A failed save in this browser shows a message with **Export** to keep a copy.
+Messages appear as an overlay at the bottom. Confirmations disappear after 5 seconds and “Total copied” after 1.5 seconds. Hovering over a message or focusing it pauses the timer. Errors and messages with an action stay until dismissed. Press `Esc` to dismiss the newest message when the menu and drawer are closed, or use its **×** button. A failed save in this browser shows a message with **Export** to keep a copy.
 
 ## Shortsaves
 

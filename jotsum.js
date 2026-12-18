@@ -9,6 +9,8 @@ const TOTAL_PLACEHOLDER = '—';
 const STORE_STORAGE_KEY = storage_namespace + 'sheets';
 const DECIMALS_STORAGE_KEY = storage_namespace + 'decimals';
 let decimals_mode = '2';
+const PASTE_COMMA_STORAGE_KEY = storage_namespace + 'paste-comma';
+let paste_comma_enabled = false;
 const ACTIVE_STORAGE_KEY = storage_namespace + 'active';
 // Set once the legacy keys above have been migrated; they are never read again.
 const MIGRATED_STORAGE_KEY = storage_namespace + 'migrated';
@@ -540,7 +542,15 @@ function load_decimals() {
     update_decimals_button();
 }
 
+function update_setting_hint(id, text, label) {
+    const hint = ui_element(id);
+    if (!hint) return;
+    hint.textContent = text;
+    hint.setAttribute('aria-label', label);
+}
+
 function update_decimals_button() {
+    update_setting_hint('decimals-hint', decimals_mode === '6' ? '.000000' : '.00', 'Decimals: ' + decimals_mode);
     const button = ui_element('decimals-toggle');
     if (!button) return;
     button.textContent = 'Decimals: ' + decimals_mode;
@@ -557,6 +567,46 @@ function toggle_decimals() {
     if (sheet && sheet.update_total) sheet.update_total(true);
     render_shortsave_list();
     show_message({ tone: 'success', text: decimals_mode === '6' ? 'Showing up to 6 decimals' : 'Showing 2 decimals' });
+}
+
+function locale_uses_decimal_comma(locale) {
+    // An invalid language tag throws a RangeError; fall back to "no comma".
+    try {
+        return new Intl.NumberFormat(locale).formatToParts(1.5)
+            .some(part => part.type === 'decimal' && part.value === ',');
+    } catch (error) {
+        return false;
+    }
+}
+
+function load_paste_comma() {
+    let stored;
+    try {
+        stored = window.localStorage.getItem(PASTE_COMMA_STORAGE_KEY);
+    } catch (error) {
+        show_message({ tone: 'error', text: "Couldn't read paste setting in this browser." });
+    }
+    paste_comma_enabled = stored === 'on' || (stored !== 'off' && locale_uses_decimal_comma(window.navigator.language));
+    update_paste_comma_button();
+}
+
+function update_paste_comma_button() {
+    const value = paste_comma_enabled ? 'on' : 'off';
+    update_setting_hint('paste-comma-hint', paste_comma_enabled ? 'comma → dot' : 'comma kept', 'Paste comma to dot: ' + value);
+    const button = ui_element('paste-comma-toggle');
+    if (!button) return;
+    button.textContent = 'Paste 1,80 as 1.80: ' + value;
+    button.setAttribute('aria-pressed', String(paste_comma_enabled));
+}
+
+function toggle_paste_comma() {
+    set_more_open(false);
+    paste_comma_enabled = !paste_comma_enabled;
+    const value = paste_comma_enabled ? 'on' : 'off';
+    try { storage_write('setItem', PASTE_COMMA_STORAGE_KEY, value); }
+    catch (error) { /* Keep the setting usable in memory. */ }
+    update_paste_comma_button();
+    show_message({ tone: 'success', text: 'Paste 1,80 as 1.80: ' + value });
 }
 
 function round_for_display(num) {
@@ -694,13 +744,79 @@ function import_notice(text) {
     if (text) file_message = show_message({ tone: 'error', text });
 }
 
+function convert_decimal_commas(text, comma_is_decimal) {
+    let converted_decimal = false;
+    // Match each number in full so malformed groups never convert in part.
+    const pattern = /(?<![\d.,])\d+(?:[.,]\d+)+(?!\d|[.,]\d)/g;
+    // A single group like 9,008 is ambiguous without a decimal point or another group.
+    const english = /^\d{1,3}(?:,\d{3})+(?:\.\d+|,\d{3})$/;
+    const decimal_comma = /^(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/;
+    const converted = text.replace(pattern, from => {
+        if (english.test(from)) return from.replace(/,/g, '');
+        if (!comma_is_decimal || !decimal_comma.test(from)) return from;
+        converted_decimal = true;
+        return from.replace(/\./g, '').replace(',', '.');
+    });
+    return { text: converted, converted_decimal };
+}
+
+let paste_hint_timer;
+function incoming_lines(text) {
+    const input = convert_decimal_commas(text, paste_comma_enabled);
+    const hint = input.converted_decimal && ui_element('paste-comma-hint');
+    if (hint) {
+        clearTimeout(paste_hint_timer);
+        hint.classList.add('is-converted');
+        paste_hint_timer = setTimeout(() => hint.classList.remove('is-converted'), 2000);
+    }
+    return input.text.split('\n');
+}
+
+function paste_into_line(line_text, start, end, pasted_lines) {
+    const lines = [...pasted_lines];
+    lines[0] = line_text.slice(0, start) + lines[0];
+    const caret_line = lines.length - 1;
+    const caret_offset = lines[caret_line].length;
+    lines[caret_line] += line_text.slice(end);
+    return { lines, caret_line, caret_offset };
+}
+
+function paste_at_cursor(line, pasted_lines) {
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    let start = line.textContent.length;
+    let end = start;
+    if (range && line.contains(range.commonAncestorContainer)) {
+        // A contenteditable line can contain several text nodes. Measure from
+        // the start of the line, even when the selection runs backwards.
+        const prefix = range.cloneRange();
+        prefix.setStart(line, 0);
+        end = prefix.toString().length;
+        start = end - range.toString().length;
+    } else {
+        selection?.collapse(line, line.childNodes.length);
+    }
+
+    // Let the browser place the caret and keep the edit in its Undo history.
+    if (pasted_lines.length === 1 && selection && document.execCommand?.('insertText', false, pasted_lines[0])) return;
+
+    const { lines, caret_line, caret_offset } = paste_into_line(line.textContent, start, end, pasted_lines);
+    line.textContent = lines[0];
+    line._drop_hint();
+    for (let i = 1; i <= caret_line; i++) {
+        line = line.add_new_line_after(lines[i]);
+    }
+    selection?.collapse(line.firstChild, caret_offset);
+}
+
 function import_sheet_text(text) {
     // Validate everything before touching storage, selection or editor content.
-    const lines = text.replace(/\r\n/g, '\n').split('\n');
-    if (new Blob([text]).size > MAX_IMPORT_BYTES || lines.length > MAX_IMPORT_LINES) {
+    if (new Blob([text]).size > MAX_IMPORT_BYTES || text.split('\n').length > MAX_IMPORT_LINES) {
         import_notice('Import rejected: files must be at most 256 KiB and 2000 lines.');
         return false;
     }
+    const lines = incoming_lines(text.replace(/\r\n/g, '\n'));
+    if (shared_preview) leave_shared_preview();
     const entry = { id: new_sheet_id(), lines };
     const store = load_store();
     store.push(entry);
@@ -1541,7 +1657,7 @@ function handle_url_params() {
     if (url_params.has('text')) {
         set_active_shortsave(null);
         // URLSearchParams already decodes the value, including literal % signs.
-        lines = text_param.split('\n');
+        lines = incoming_lines(text_param);
     } else if (selected) {
         set_active_shortsave(selected.id);
         lines = selected.lines;
@@ -1825,7 +1941,6 @@ function try_help_example(index) {
     // The close event fires later and would move the focus away from the new sheet.
     dialog.skip_focus_restore = true;
     dialog.close();
-    if (shared_preview) leave_shared_preview();
     import_sheet_text(HELP_EXAMPLES[index]);
     render_shortsave_list();
     focus_sheet();
@@ -1850,9 +1965,14 @@ function init_header_menu() {
         const button = event.target.closest('button, a');
         if (button) set_more_open(false);
     });
-    const decimals = ui_element('decimals-toggle');
-    if (decimals) decimals.addEventListener('click', toggle_decimals);
+    for (const id of ['decimals-toggle', 'decimals-hint']) {
+        ui_element(id)?.addEventListener('click', toggle_decimals);
+    }
     update_decimals_button();
+    for (const id of ['paste-comma-toggle', 'paste-comma-hint']) {
+        ui_element(id)?.addEventListener('click', toggle_paste_comma);
+    }
+    update_paste_comma_button();
     ui_element('quick-help').addEventListener('click', () => open_help_dialog('quick-help-dialog'));
     ui_element('keyboard-shortcuts').addEventListener('click', () => open_help_dialog('shortcuts-dialog'));
     ui_element('quick-help-dialog').addEventListener('click', event => {
@@ -2077,6 +2197,7 @@ if (typeof window !== 'undefined') {
     }
     window.onload = function () {
         load_decimals();
+        load_paste_comma();
         const fragment = window.location && window.location.hash.startsWith('#s=');
         const opening = fragment ? open_shared_fragment() : handle_url_params();
         for (const [id, action] of [['share-sheet', share_sheet]]) {
@@ -2106,22 +2227,12 @@ if (typeof window !== 'undefined') {
             if (active_element && active_element.closest('jo-sheet, jo-line')) {
                 event.preventDefault();
                 const paste_data = event.clipboardData.getData('text/plain');
-                const lines = paste_data.split('\n').filter(line => line.trim() !== '');
+                const lines = incoming_lines(paste_data).filter(line => line.trim() !== '');
 
                 if (lines.length === 0) return;
 
                 if (active_element.tagName === 'JO-LINE') {
-                    // Paste into an existing line
-                    active_element.textContent = lines[0];
-                    active_element.recalculate();
-
-                    let current_line = active_element;
-                    for (let i = 1; i < lines.length; i++) {
-                        current_line = current_line.add_new_line_after(lines[i]);
-                    }
-                    if (lines.length > 1) {
-                        current_line.focus();
-                    }
+                    paste_at_cursor(active_element, lines);
                 } else {
                     // Paste into the sheet but not a specific line, append to end
                     lines.forEach(line_content => {
@@ -2137,5 +2248,6 @@ if (typeof window !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { TOTAL_POSITION_STORAGE_KEY, toggle_total_position, load_total_position, HELP_EXAMPLES, handle_sheet_list_keys, open_help_dialog, try_help_example, round_for_display, load_decimals, toggle_decimals, DECIMALS_STORAGE_KEY, show_message, init_sidebar, handle_header_keys, toggle_sidebar, sync_sidebar_layout, set_more_open, SIDEBAR_STORAGE_KEY, sheet_export, export_sheet, import_sheet_text, import_sheet_file, init_sheet_files, encode_shared_sheet, decode_shared_sheet, share_sheet, save_shared_sheet, render_shortsave_list, new_sheet, open_shortsave, delete_shortsave, list_shortsaves, sheet_total, ACTIVE_STORAGE_KEY, STORE_STORAGE_KEY, JoLine, JoSheet, classify_line, evaluate_sheet, handle_url_params, reset_sheet, SHEET_STORAGE_KEY, sheet_name, new_sheet_id, load_store, save_store };
+    module.exports = { paste_into_line, convert_decimal_commas, locale_uses_decimal_comma, load_paste_comma, toggle_paste_comma, PASTE_COMMA_STORAGE_KEY,
+        TOTAL_POSITION_STORAGE_KEY, toggle_total_position, load_total_position, HELP_EXAMPLES, handle_sheet_list_keys, open_help_dialog, try_help_example, round_for_display, load_decimals, toggle_decimals, DECIMALS_STORAGE_KEY, show_message, init_sidebar, handle_header_keys, toggle_sidebar, sync_sidebar_layout, set_more_open, SIDEBAR_STORAGE_KEY, sheet_export, export_sheet, import_sheet_text, import_sheet_file, init_sheet_files, encode_shared_sheet, decode_shared_sheet, share_sheet, save_shared_sheet, render_shortsave_list, new_sheet, open_shortsave, delete_shortsave, list_shortsaves, sheet_total, ACTIVE_STORAGE_KEY, STORE_STORAGE_KEY, JoLine, JoSheet, classify_line, evaluate_sheet, handle_url_params, reset_sheet, SHEET_STORAGE_KEY, sheet_name, new_sheet_id, load_store, save_store };
 }

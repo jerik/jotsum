@@ -508,6 +508,26 @@
         align-self: center;
         font-weight: normal;
       }
+      #settings-hint {
+        grid-column: 1;
+        min-width: 0; padding-top: 4px; padding-left: var(--line-padding);
+        color: var(--muted); font-size: 11px; line-height: 14px;
+      }
+      /* Lift the config status line under the label without moving the grid. */
+      body:not(.total-top) #settings-hint {
+        position: relative; bottom: calc(var(--total-h) / 2);
+      }
+      #settings-hint button {
+        font: inherit; color: inherit; cursor: pointer;
+        max-width: 100%; overflow-wrap: anywhere;
+        border: 0; border-radius: 3px; padding: 0; background: transparent;
+      }
+      #paste-comma-hint { transition: color .3s, background-color .3s; }
+      #paste-comma-hint.is-converted { color: var(--accent); background: var(--active); }
+      @media (prefers-reduced-motion: reduce) {
+        #paste-comma-hint { transition: none; }
+        #paste-comma-hint.is-converted { background: transparent; }
+      }
       #total-position {
         grid-column: 3;
         align-self: center;
@@ -588,7 +608,7 @@
       .sidebar-heading .icon-btn { width: 36px; height: 36px; }
       body.total-top .content {
         padding-top: var(--top-total-space);
-        /* Preserve the page height when the inline row is removed. */
+        /* Keep the page height the same when the total moves to the top. */
         padding-bottom: calc(var(--pill-clearance) + var(--sheet-start-gap) + 1px);
       }
       body.total-top jo-sheet { margin-top: var(--total-gap); }
@@ -613,6 +633,7 @@
             <li><button type="button" id="import-sheet">Import .txt…</button></li>
             <li><button type="button" id="export-sheet">Export .txt</button></li>
             <li><button type="button" id="decimals-toggle" aria-pressed="false">Decimals: 2</button></li>
+            <li><button type="button" id="paste-comma-toggle" aria-pressed="false">Paste 1,80 as 1.80: off</button></li>
             <li><button type="button" id="quick-help">Quick help <kbd>F1</kbd></button></li>
             <li><button type="button" id="keyboard-shortcuts">Keyboard shortcuts <kbd>F2 / Ctrl+/</kbd></button></li>
             <li><a href="https://jerik.github.io/jotsum/index.html" download="jotsum.html">Download for offline use</a></li>
@@ -650,6 +671,9 @@
           <span class="total-label">Total</span>
           <button type="button" id="bottom-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"><jo-total id="total"></jo-total></button>
           <button type="button" id="total-position" class="header-button" aria-label="Move total to top" title="Move total to top"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+        <div id="settings-hint">
+          <button type="button" id="decimals-hint"></button> · <button type="button" id="paste-comma-hint"></button>
         </div>
         <div class="pill-position">
           <div class="pill-dock">

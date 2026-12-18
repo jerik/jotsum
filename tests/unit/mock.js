@@ -49,7 +49,7 @@ window.sessionStorage = {
     ...window.localStorage,
     data: {}
 };
-window.navigator = { clipboard: { writeText: async () => {} } };
+window.navigator = { language: 'en-US', clipboard: { writeText: async () => {} } };
 
 // Opt-in DOM fixture for UI behavior tests; existing minimal globals stay unchanged.
 global.mockUiElement = function (tagName = 'DIV') {
@@ -101,3 +101,33 @@ global.mockDeleteSheetDialog = () => ({
     'delete-sheet-dialog': mockUiElement('dialog'),
     'delete-sheet-description': mockUiElement('p')
 });
+
+// Opt in to a selection within a line with a single text node.
+global.mockLineSelection = function () {
+    const selection = {
+        rangeCount: 0,
+        select(line, start, end = start) {
+            this.rangeCount = 1;
+            this.line = line;
+            this.start = start;
+            this.end = end;
+        },
+        getRangeAt() {
+            const { line, start, end } = this;
+            return {
+                commonAncestorContainer: line.firstChild,
+                toString: () => line.textContent.slice(start, end),
+                cloneRange: () => ({
+                    setStart(node, offset) { this.toString = () => node.textContent.slice(offset, end); }
+                })
+            };
+        },
+        collapse(node, offset) {
+            if (node.tagName === 'JO-LINE') this.select(node, offset ? node.textContent.length : 0);
+            else this.select(node.parentElement, offset);
+        }
+    };
+    window.getSelection = () => selection;
+    document.execCommand = () => false;
+    return selection;
+};
