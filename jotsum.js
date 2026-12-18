@@ -40,10 +40,9 @@ let shared_preview_lines = null;
 
 // The live region exists before any message is announced. No message moves focus.
 const messages = [];
-function show_message({ tone = 'info', text, action, timeout }) {
+function show_message({ tone = 'info', text, action, timeout = tone === 'success' ? 5000 : 0 }) {
     const existing = messages.find(message => message.text === text);
-    // Identical conversion notices can have different Undo targets.
-    if (existing && !(action && timeout)) { existing.restart(); return existing; }
+    if (existing) { existing.restart(); return existing; }
     const container = document.getElementById('messages');
     const node = document.createElement('section');
     node.className = 'message message-' + tone;
@@ -58,8 +57,7 @@ function show_message({ tone = 'info', text, action, timeout }) {
     node.appendChild(icon);
     node.appendChild(wording);
     let timer, started, remaining, hovered = false, focused = false;
-    // Errors stay until dismissed, whatever timeout a caller passes.
-    const duration = tone === 'error' ? 0 : timeout ?? (tone === 'success' && !action ? 5000 : 0);
+    const duration = action || tone === 'error' ? 0 : timeout;
     const handle = { text, tone, node, dismiss() {
         clearTimeout(timer);
         const index = messages.indexOf(handle);
@@ -544,18 +542,15 @@ function load_decimals() {
     update_decimals_button();
 }
 
-function update_setting_hint(id, text, explanation) {
+function update_setting_hint(id, text, label) {
     const hint = ui_element(id);
     if (!hint) return;
     hint.textContent = text;
-    hint.title = explanation;
-    hint.setAttribute('aria-label', explanation);
+    hint.setAttribute('aria-label', label);
 }
 
 function update_decimals_button() {
-    update_setting_hint('decimals-hint', decimals_mode === '6' ? '.000000' : '.00', decimals_mode === '6'
-        ? 'Results show up to 6 decimal places (2 with Decimals: 2). Change it in the ⋯ menu.'
-        : 'Results show 2 decimal places (up to 6 with Decimals: 6). Change it in the ⋯ menu.');
+    update_setting_hint('decimals-hint', decimals_mode === '6' ? '.000000' : '.00', 'Decimals: ' + decimals_mode);
     const button = ui_element('decimals-toggle');
     if (!button) return;
     button.textContent = 'Decimals: ' + decimals_mode;
@@ -596,12 +591,11 @@ function load_paste_comma() {
 }
 
 function update_paste_comma_button() {
-    update_setting_hint('paste-comma-hint', paste_comma_enabled ? ', → .' : ', kept', paste_comma_enabled
-        ? 'Pasted or imported 1,80 becomes 1.80; 1,224.08 becomes 1224.08. Change it in the ⋯ menu: Paste 1,80 as 1.80.'
-        : 'Pasted or imported numbers keep their commas, except English 1,224.08 becomes 1224.08. Change it in the ⋯ menu.');
+    const value = paste_comma_enabled ? 'on' : 'off';
+    update_setting_hint('paste-comma-hint', paste_comma_enabled ? 'comma → dot' : 'comma kept', 'Paste comma to dot: ' + value);
     const button = ui_element('paste-comma-toggle');
     if (!button) return;
-    button.textContent = 'Paste 1,80 as 1.80: ' + (paste_comma_enabled ? 'on' : 'off');
+    button.textContent = 'Paste 1,80 as 1.80: ' + value;
     button.setAttribute('aria-pressed', String(paste_comma_enabled));
 }
 
@@ -685,7 +679,6 @@ function backup_sheet_copy() {
 }
 
 function render_sheet(lines) {
-    messages.filter(message => message.dismiss_on_sheet_change).forEach(message => message.dismiss());
     observed_remote_lines = active_shortsave_id ? [...lines] : null;
     const sheet = document.getElementById('sheet');
     rendering_sheet = true;
@@ -752,60 +745,31 @@ function import_notice(text) {
 }
 
 function convert_decimal_commas(text, comma_is_decimal) {
-    const changes = [];
+    let converted_decimal = false;
     // Match each number in full so malformed groups never convert in part.
     const pattern = /(?<![\d.,])\d+(?:[.,]\d+)+(?![\d,]|\.\d)/g;
-    const english = /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+    // A single group like 9,008 is ambiguous without a decimal point or another group.
+    const english = /^\d{1,3}(?:,\d{3})+(?:\.\d+|,\d{3})$/;
     const decimal_comma = /^(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/;
     const converted = text.replace(pattern, from => {
-        // Only a single group without a decimal point fits both formats.
-        const as_decimal = comma_is_decimal && decimal_comma.test(from);
-        let to;
-        if (english.test(from) && !as_decimal) {
-            to = from.replace(/,/g, '');
-        } else if (as_decimal) {
-            to = from.replace(/\./g, '').replace(',', '.');
-        } else {
-            return from;
-        }
-        changes.push({ from, to });
-        return to;
+        if (english.test(from)) return from.replace(/,/g, '');
+        if (!comma_is_decimal || !decimal_comma.test(from)) return from;
+        converted_decimal = true;
+        return from.replace(/\./g, '').replace(',', '.');
     });
-    return { text: converted, changes };
-}
-
-function incoming_lines(text, drop_blanks = false) {
-    function split(value) {
-        const lines = value.split('\n');
-        return drop_blanks ? lines.filter(line => line.trim() !== '') : lines;
-    }
-    const input = convert_decimal_commas(text, paste_comma_enabled);
-    return { lines: split(input.text), changes: input.changes, originals: input.changes.length ? split(text) : [] };
+    return { text: converted, converted_decimal };
 }
 
 let paste_hint_timer;
-function show_conversion_notice({ changes, lines, originals }, targets) {
-    if (!changes.length) return;
-    const hint = ui_element('paste-comma-hint');
+function incoming_lines(text) {
+    const input = convert_decimal_commas(text, paste_comma_enabled);
+    const hint = input.converted_decimal && ui_element('paste-comma-hint');
     if (hint) {
         clearTimeout(paste_hint_timer);
         hint.classList.add('is-converted');
         paste_hint_timer = setTimeout(() => hint.classList.remove('is-converted'), 2000);
     }
-    const sheet = document.getElementById('sheet');
-    const written = targets || sheet.querySelectorAll('jo-line');
-    const pairs = changes.slice(0, 3).map(({ from, to }) => from + ' → ' + to);
-    if (changes.length > 3) pairs.push('…');
-    const text = `Converted ${changes.length} number${changes.length === 1 ? '' : 's'}: ${pairs.join(', ')}`;
-    function undo() {
-        // Keep later edits and any lines inserted between the pasted ones.
-        written.forEach((line, i) => {
-            if (lines[i] !== originals[i] && line.textContent === lines[i]) line.textContent = originals[i];
-        });
-        sheet.update_total();
-    }
-    const notice = show_message({ tone: 'info', text, action: { label: 'Undo', run: undo }, timeout: 8000 });
-    notice.dismiss_on_sheet_change = true;
+    return input.text.split('\n');
 }
 
 function import_sheet_text(text) {
@@ -814,8 +778,7 @@ function import_sheet_text(text) {
         import_notice('Import rejected: files must be at most 256 KiB and 2000 lines.');
         return false;
     }
-    const input = incoming_lines(text.replace(/\r\n/g, '\n'));
-    const lines = input.lines;
+    const lines = incoming_lines(text.replace(/\r\n/g, '\n'));
     if (shared_preview) leave_shared_preview();
     const entry = { id: new_sheet_id(), lines };
     const store = load_store();
@@ -825,7 +788,6 @@ function import_sheet_text(text) {
     set_active_shortsave(entry.id);
     render_sheet(lines);
     import_notice('');
-    show_conversion_notice(input);
     return true;
 }
 
@@ -1655,12 +1617,10 @@ function handle_url_params() {
     const store = load_store();
     const selected = store.find(entry => entry.id === read_tab_selection());
     let lines = [];
-    let input;
     if (url_params.has('text')) {
         set_active_shortsave(null);
         // URLSearchParams already decodes the value, including literal % signs.
-        input = incoming_lines(text_param);
-        lines = input.lines;
+        lines = incoming_lines(text_param);
     } else if (selected) {
         set_active_shortsave(selected.id);
         lines = selected.lines;
@@ -1669,10 +1629,7 @@ function handle_url_params() {
     }
     render_sheet(lines);
     // Once imported, reload the saved association rather than importing again.
-    if (input) {
-        clear_text_url();
-        show_conversion_notice(input);
-    }
+    if (url_params.has('text')) clear_text_url();
 }
 
 function reset_sheet() {
@@ -1713,8 +1670,8 @@ function set_total_position(top) {
             total.textContent = top ? TOTAL_PLACEHOLDER : total.getAttribute('data-placeholder-sum');
         }
     }
-    const container = ui_element(top ? 'top-total-inner' : 'total-row');
     if (button) {
+        const container = ui_element(top ? 'top-total-inner' : 'total-row');
         if (container && button.parentElement !== container) {
             if (top) container.prepend(button);
             else container.appendChild(button);
@@ -1723,8 +1680,6 @@ function set_total_position(top) {
         button.setAttribute('aria-label', top ? 'Move total to bottom' : 'Move total to top');
         button.title = button.getAttribute('aria-label');
     }
-    const hint = ui_element('settings-hint');
-    if (hint && container && hint.parentElement !== container) container.appendChild(hint);
     if (top) sync_top_total_width();
 }
 function toggle_total_position() {
@@ -1973,11 +1928,13 @@ function init_header_menu() {
         const button = event.target.closest('button, a');
         if (button) set_more_open(false);
     });
-    const decimals = ui_element('decimals-toggle');
-    if (decimals) decimals.addEventListener('click', toggle_decimals);
+    for (const id of ['decimals-toggle', 'decimals-hint']) {
+        ui_element(id)?.addEventListener('click', toggle_decimals);
+    }
     update_decimals_button();
-    const paste_comma = ui_element('paste-comma-toggle');
-    if (paste_comma) paste_comma.addEventListener('click', toggle_paste_comma);
+    for (const id of ['paste-comma-toggle', 'paste-comma-hint']) {
+        ui_element(id)?.addEventListener('click', toggle_paste_comma);
+    }
     update_paste_comma_button();
     ui_element('quick-help').addEventListener('click', () => open_help_dialog('quick-help-dialog'));
     ui_element('keyboard-shortcuts').addEventListener('click', () => open_help_dialog('shortcuts-dialog'));
@@ -2233,22 +2190,18 @@ if (typeof window !== 'undefined') {
             if (active_element && active_element.closest('jo-sheet, jo-line')) {
                 event.preventDefault();
                 const paste_data = event.clipboardData.getData('text/plain');
-                const input = incoming_lines(paste_data, true);
-                const lines = input.lines;
+                const lines = incoming_lines(paste_data).filter(line => line.trim() !== '');
 
                 if (lines.length === 0) return;
 
-                const written = [];
                 if (active_element.tagName === 'JO-LINE') {
                     // Paste into an existing line
                     active_element.textContent = lines[0];
                     active_element.recalculate();
-                    written.push(active_element);
 
                     let current_line = active_element;
                     for (let i = 1; i < lines.length; i++) {
                         current_line = current_line.add_new_line_after(lines[i]);
-                        written.push(current_line);
                     }
                     if (lines.length > 1) {
                         current_line.focus();
@@ -2256,12 +2209,11 @@ if (typeof window !== 'undefined') {
                 } else {
                     // Paste into the sheet but not a specific line, append to end
                     lines.forEach(line_content => {
-                        written.push(add_calc_line(line_content));
+                        add_calc_line(line_content);
                     });
                 }
                 
                 document.getElementById('sheet').update_total();
-                show_conversion_notice(input, written);
             }
         });
         return opening;

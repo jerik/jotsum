@@ -497,7 +497,7 @@
         display: grid;
         grid-template-columns: subgrid;
       }
-      .total-row, .top-total-inner { position: relative; min-height: var(--total-h); }
+      .total-row, .top-total-inner { min-height: var(--total-h); }
       .total-row {
         margin-top: var(--total-gap);
         border-top: 1px solid var(--border);
@@ -508,29 +508,16 @@
         align-self: center;
         font-weight: normal;
       }
-      /* Anchor to the result track without contributing to its width or row height. */
       #settings-hint {
-        position: absolute; grid-column: 2 / 3; grid-row: 1 / 2;
-        right: var(--line-padding); top: 100%;
-        color: var(--muted); font-size: 11px; line-height: 12px;
+        grid-column: 1 / -1;
+        min-width: 0; padding-left: var(--line-padding);
+        color: var(--muted); font-size: 11px; line-height: 14px;
         white-space: nowrap;
       }
-      /* The fixed top bar has no room below the digits: sit left of the value instead. */
-      .top-total-inner #settings-hint {
-        top: 50%; bottom: auto; right: calc(100% + 8px); transform: translateY(-50%);
-      }
-      #settings-hint [tabindex] { cursor: help; border-radius: 3px; }
-      #settings-hint [tabindex]:focus-visible { outline-offset: 0; }
-      #settings-hint [tabindex]:focus-visible::after {
-        content: attr(title);
-        position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 1;
-        width: min(280px, calc(100vw - 96px)); padding: 8px;
-        white-space: normal; font-size: 13px; line-height: 1.4;
-        color: var(--text); background: var(--surface);
-        border: 1px solid var(--border); border-radius: 6px;
-      }
-      .top-total-inner #settings-hint [tabindex]:focus-visible::after {
-        bottom: auto; top: calc(100% + 6px);
+      body.total-top #settings-hint { margin-top: var(--line-padding); }
+      #settings-hint button {
+        font: inherit; color: inherit; cursor: pointer;
+        border: 0; border-radius: 3px; padding: 0; background: transparent;
       }
       #paste-comma-hint { transition: color .3s, background-color .3s; }
       #paste-comma-hint.is-converted { color: var(--accent); background: var(--active); }
@@ -618,8 +605,8 @@
       .sidebar-heading .icon-btn { width: 36px; height: 36px; }
       body.total-top .content {
         padding-top: var(--top-total-space);
-        /* Preserve the page height when the inline row is removed. */
-        padding-bottom: calc(var(--pill-clearance) + var(--sheet-start-gap) + 1px);
+        /* Account for the gap above the settings so the page height stays the same. */
+        padding-bottom: calc(var(--pill-clearance) + var(--sheet-start-gap) + 1px - var(--line-padding));
       }
       body.total-top jo-sheet { margin-top: var(--total-gap); }
       html:has(body.total-top) { scroll-padding-bottom: 20px; scroll-padding-top: calc(var(--header-h) + env(safe-area-inset-top) + 1px + var(--top-total-space) + var(--total-gap)); }
@@ -681,9 +668,9 @@
           <span class="total-label">Total</span>
           <button type="button" id="bottom-total-copy" class="total-copy" aria-label="Copy total" title="Copy total (Alt+C)"><jo-total id="total"></jo-total></button>
           <button type="button" id="total-position" class="header-button" aria-label="Move total to top" title="Move total to top"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-          <div id="settings-hint">
-            <span id="decimals-hint" role="note" tabindex="0"></span> · <span id="paste-comma-hint" role="note" tabindex="0"></span>
-          </div>
+        </div>
+        <div id="settings-hint">
+          <button type="button" id="decimals-hint"></button> · <button type="button" id="paste-comma-hint"></button>
         </div>
         <div class="pill-position">
           <div class="pill-dock">

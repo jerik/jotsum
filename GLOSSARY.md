@@ -13,7 +13,7 @@ use when talking in German.
 | **breadcrumb** | `jotsum / <sheet name>` in the header. | Brotkrume | `.breadcrumb`, `#current-sheet-name` | title |
 | **sidebar button** | Far-left header button that opens the drawer, with the **sheet count badge**. | Seitenleisten-Knopf | `#drawer-toggle`, `#sheet-count` | hamburger |
 | **header actions** | **New sheet** (`+`), **Share**, **More menu** (`⋯`). | Kopfzeilen-Knöpfe | `#header-actions` | |
-| **more menu** | The `⋯` menu: import, export, decimals, quick help, keyboard shortcuts, offline download, about, version. | Menü „⋯“ | `#more-toggle`, `#more-actions` | settings |
+| **more menu** | The `⋯` menu: import, export, decimals, paste-convert, quick help, keyboard shortcuts, offline download, about, version. | Menü „⋯“ | `#more-toggle`, `#more-actions` | settings |
 | **sheet column** | The centred column, at most 760 px wide, that holds the sheet; header and total align to it. | Blattspalte | `--sheet-w`, `.content` | page width |
 
 ## Sidebar
@@ -62,6 +62,8 @@ use when talking in German.
 | **total rule** | The thin rule between the sheet and the total line. | Schlussstrich | `border-top` of `#total-row`, `border-bottom` of `.top-total` | |
 | **position arrow** | Small arrow right of the total; switches between total bottom line and total top line. Remembered per browser. | Pfeil | `#total-position`, `body.total-top` | toggle |
 | **pill** | The floating `Σ …` bubble bottom right, shown while the total bottom line is out of view. Copies on click. | Schwebefeld, Badge | `#total-pill` | toast, badge (in code) |
+| **config status line** | Small muted line below the word `Total`: decimals part (`.00` / `.000000`) and paste-convert part (`comma → dot` / `comma kept`). Clicking a part toggles that setting and shows a short message. Stays at the bottom when the total top line is used. | Config-Statuszeile | `#settings-hint`, `#decimals-hint`, `#paste-comma-hint` | settings hint, status bar |
+| **paste-convert** | Setting that turns decimal commas in pasted or imported text into dots (`1,80` → `1.80`, `1.228,08` → `1228.08`). Default from the browser region; toggled in the more menu or the config status line. A conversion lights up the paste-convert part of the config status line; there is no Undo. Independent of it, English thousands commas in a certain format (`9,008.12`, `12,345,678`) are always removed, silently. | Paste-Convert | `paste_comma_enabled`, `convert_decimal_commas`, `PASTE_COMMA_STORAGE_KEY` | locale mode, auto-convert |
 
 ## Feedback and dialogs
 
